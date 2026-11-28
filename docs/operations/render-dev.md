@@ -14,24 +14,30 @@ Both services set `autoDeployTrigger: off`. After a Blueprint sync, Render does 
 
 The Deploy workflow starts after both the CI and Quality workflows have succeeded for the same push to `main`. The web build and tests live in Quality, so a green CI run is not enough on its own. It can also be started by hand from the Actions tab: open Deploy, choose **Run workflow**, and select `main`. A manual run deploys only when those two workflows already succeeded for the current `main` commit. Re-running an older CI or Quality workflow does not deploy once `main` has moved on.
 
-The job POSTs each service's Render deploy hook and appends that commit SHA as `ref`. Render then deploys that commit. A response outside HTTP 2xx fails the job. The hook URLs stay in repository secrets and are masked in the log.
+The job uses the Render REST API. It selects `ctosfit-api-dev-jwm1` and `ctosfit-web-dev-jwm1` when that string is the service name or slug, and it also selects the Blueprint service `ctosfit-api-dev` or `ctosfit-web-dev` when that service is the one Render exposed at the suffixed host. It then POSTs `/v1/services/{serviceId}/deploys` with that commit SHA and `clearCache` set to `do_not_clear`. The web deploy starts only after the API deploy is live. Each deploy is watched for about 15 minutes. A response outside HTTP 2xx, or a failed deploy, fails the job. The API key stays in a repository secret and is masked in the log.
 
-Add these Actions secrets (Settings > Secrets and variables > Actions):
+Add this Actions secret (Settings > Secrets and variables > Actions):
 
-| Secret | Render service |
+| Secret | Purpose |
 | --- | --- |
-| `RENDER_DEPLOY_HOOK_API` | `ctosfit-api-dev` |
-| `RENDER_DEPLOY_HOOK_WEB` | `ctosfit-web-dev` |
+| `RENDER_API_KEY` | Render API key with Services Read and Deploys Read + Run. It does not need env-var access. |
 
-In Render, open the service, then **Settings > Deploy Hook**, and copy that URL into the matching secret. The URL is a credential. Do not print it, commit it, or paste it into the workflow file. If a secret is missing or is not a single-line https URL, the job fails and names the secret to add or replace.
+The key is a credential. Do not print it, commit it, or paste it into the workflow file. If it is missing, the job fails and names `RENDER_API_KEY`. Delete any deploy hooks on these two services in Render so an old hook cannot start a deploy outside this workflow.
+
+Optional repository variables override the name lookup when a service id is already known:
+
+| Variable | Service |
+| --- | --- |
+| `RENDER_SERVICE_ID_API` | `ctosfit-api-dev-jwm1` |
+| `RENDER_SERVICE_ID_WEB` | `ctosfit-web-dev-jwm1` |
 
 ## Deployment checklist
 
 1. Push `render.yaml` and `Dockerfile` to the intended branch.
 2. Create or update the Blueprint in the confirmed Render workspace. After the sync, confirm both services keep automatic deploys off.
 3. Fill the `sync: false` values for the API service and the web OIDC values.
-4. Add `RENDER_DEPLOY_HOOK_API` and `RENDER_DEPLOY_HOOK_WEB`.
+4. Confirm the `RENDER_API_KEY` secret is present. Add `RENDER_SERVICE_ID_API` or `RENDER_SERVICE_ID_WEB` only when the name lookup should be skipped.
 5. Merge to `main` and wait for CI and Quality to succeed. The Deploy workflow then starts both services. To deploy the current `main` commit by hand, run the Deploy workflow on `main`.
-6. Verify `https://ctosfit-api-dev.onrender.com/actuator/health/readiness` returns HTTP 200.
+6. Verify `https://ctosfit-api-dev-jwm1.onrender.com/actuator/health/readiness` returns HTTP 200.
 
-To roll back, redeploy an earlier successful deploy from the Render dashboard. The GitHub hook deploys the tip of `main` after CI and Quality have succeeded for that commit.
+To roll back, redeploy an earlier successful deploy from the Render dashboard. The GitHub workflow deploys the tip of `main` after CI and Quality have succeeded for that commit.
