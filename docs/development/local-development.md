@@ -20,7 +20,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew :app:bootRun
 
 The `local` profile loads `app/src/main/resources/application-local.properties` and uses the PostgreSQL instance from `docker-compose.yml`.
 
-The app connects to the local PostgreSQL instance and applies versioned Flyway migrations on startup. Set `CTOSFIT_DATABASE_URL`, `CTOSFIT_DATABASE_USERNAME`, `CTOSFIT_DATABASE_PASSWORD`, and `CTOSFIT_WEB_ALLOWED_ORIGINS` as needed. Origins are comma-separated; the default allows Vite at
+The app connects to the local PostgreSQL instance and applies versioned Flyway migrations on startup. The local profile uses the URL and credentials in `application-local.properties`. Outside that profile, `CTOSFIT_DATABASE_URL` may be `jdbc:postgresql://host:port/database` or a `postgresql://user:password@host:port/database` connection string. Credentials embedded in the connection string are used only when `CTOSFIT_DATABASE_USERNAME` and `CTOSFIT_DATABASE_PASSWORD` are unset and `spring.datasource.url` is taken from `CTOSFIT_DATABASE_URL`. Set `CTOSFIT_WEB_ALLOWED_ORIGINS` as needed. Origins are comma-separated; the default allows Vite at
 `http://localhost:5173`. The credentials in `docker-compose.yml` are for local development only.
 
 Configure `CTOSFIT_SECURITY_ISSUER_URI`, `CTOSFIT_SECURITY_JWK_SET_URI`, and `CTOSFIT_SECURITY_AUDIENCE` for the OIDC provider. The API defaults to the audience `ctosfit-api`; tokens from the configured issuer must include that audience. Roles are resolved from active box memberships on each request, so the provider does not need a global application-role claim.
