@@ -1,8 +1,8 @@
 name: Deploy
 
 # Runs the workflow file from the default branch. Pull request code is not checked out
-# and cannot read the Render hook secrets. A push to main deploys only after CI and
-# Quality have both succeeded for that commit, and only while it is still the tip of main.
+# and cannot read RENDER_API_KEY. A push to main deploys only after CI and Quality
+# have both succeeded for that commit, and only while it is still the tip of main.
 on:
   workflow_run:
     workflows: ["CI", "Quality"]
@@ -22,6 +22,7 @@ jobs:
   render:
     name: Deploy development to Render
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     if: >
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -45,8 +46,9 @@ jobs:
       - name: Deploy API and web
         env:
           GH_TOKEN: ${{ github.token }}
-          RENDER_DEPLOY_HOOK_API: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
-          RENDER_DEPLOY_HOOK_WEB: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID_API: ${{ vars.RENDER_SERVICE_ID_API }}
+          RENDER_SERVICE_ID_WEB: ${{ vars.RENDER_SERVICE_ID_WEB }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
