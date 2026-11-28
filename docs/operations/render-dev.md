@@ -8,6 +8,10 @@
 
 OIDC values and signing configuration use `sync: false` and must be entered in Render without committing secret values. The browser client ID and redirect URI are public configuration; never add a browser client secret.
 
+`render.yaml` wires the database through separate `fromDatabase` properties: host, port, database, user, and password. Those become `CTOSFIT_DATABASE_HOST`, `CTOSFIT_DATABASE_PORT`, `CTOSFIT_DATABASE_NAME`, `CTOSFIT_DATABASE_USERNAME`, and `CTOSFIT_DATABASE_PASSWORD`. The API then builds `jdbc:postgresql://host:port/database` and passes the user and password as their own datasource settings. Flyway uses that same datasource.
+
+If the live service instead has `CTOSFIT_DATABASE_URL` set to Render's connection string (`postgresql://user:password@host/database`, with the port when Render includes one, or the same value already prefixed with `jdbc:`), the app splits the user and password out of that string at startup and uses port 5432 when the string omits it. It does not print the URL or the password. A Blueprint sync is not required for this. Leave the dashboard variables as they are when `CTOSFIT_DATABASE_URL` is that connection string and the username and password variables are unset. An explicit `CTOSFIT_DATABASE_USERNAME` or `CTOSFIT_DATABASE_PASSWORD` overrides the value embedded in the URL, so do not set those two to a different account.
+
 Both services set `autoDeployTrigger: off`. After a Blueprint sync, Render does not start a deploy when a commit lands on the linked branch. GitHub Actions is the only automatic deploy path, so a merge does not deploy twice.
 
 ## Deploy from GitHub Actions
