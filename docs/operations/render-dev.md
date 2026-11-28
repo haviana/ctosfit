@@ -10,6 +10,12 @@ OIDC values and signing configuration use `sync: false` and must be entered in R
 
 Both services set `autoDeployTrigger: off`. After a Blueprint sync, Render does not start a deploy when a commit lands on the linked branch. GitHub Actions is the only automatic deploy path, so a merge does not deploy twice.
 
+The API Blueprint supplies the PostgreSQL host, port, database, username, and
+password separately. Remove any obsolete `CTOSFIT_DATABASE_URL` override with
+embedded credentials from the Render service. If one is still present, the
+container uses the five Blueprint settings when all are available. For a custom
+JDBC override, supply the username and password through the separate variables.
+
 ## Deploy from GitHub Actions
 
 The Deploy workflow starts after both the CI and Quality workflows have succeeded for the same push to `main`. The web build and tests live in Quality, so a green CI run is not enough on its own. It can also be started by hand from the Actions tab: open Deploy, choose **Run workflow**, and select `main`. A manual run deploys only when those two workflows already succeeded for the current `main` commit. Re-running an older CI or Quality workflow does not deploy once `main` has moved on.

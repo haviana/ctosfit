@@ -36,6 +36,8 @@ jobs:
       - name: Test the Render deploy script
         shell: bash
         run: bash scripts/render-deploy.test.sh
+      - name: Test PostgreSQL configuration at Docker startup
+        run: sh scripts/docker-entrypoint.test.sh
 
   backend:
     name: Backend build and tests
