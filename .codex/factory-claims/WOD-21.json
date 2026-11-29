@@ -6,5 +6,6 @@
   "targetBranch": "main",
   "runId": "factory-WOD-21-20261129T121330Z",
   "implementer": "codex",
-  "claimedAt": "2026-11-29T12:13:30Z"
+  "claimedAt": "2026-11-29T12:13:30Z",
+  "pullRequestNumber": 32
 }
