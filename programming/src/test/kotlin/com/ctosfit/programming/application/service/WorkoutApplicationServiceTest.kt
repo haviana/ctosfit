@@ -68,6 +68,7 @@ class WorkoutApplicationServiceTest {
             draftRepository = drafts,
             publicationRepository = publications,
             currentCoachContextProvider = CurrentCoachContextProvider { CoachContext(boxId, coachId) },
+            boxRoster = com.ctosfit.programming.application.port.out.BoxRoster { emptyList() },
             clock = Clock.fixed(instant, ZoneOffset.UTC),
         )
 

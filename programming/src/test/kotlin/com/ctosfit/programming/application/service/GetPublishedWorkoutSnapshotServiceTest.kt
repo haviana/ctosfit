@@ -1,6 +1,8 @@
 package com.ctosfit.programming.application.service
 
+import com.ctosfit.programming.application.port.out.CurrentWorkoutViewer
 import com.ctosfit.programming.application.port.out.WorkoutPublicationRepository
+import com.ctosfit.programming.domain.WorkoutViewer
 import com.ctosfit.programming.domain.BlockIntent
 import com.ctosfit.programming.domain.BoxId
 import com.ctosfit.programming.domain.CoachId
@@ -53,7 +55,10 @@ class GetPublishedWorkoutSnapshotServiceTest {
             ): List<WorkoutPublication> =
                 if (requestedBox == boxId && scheduledFor == publication.scheduledFor) listOf(publication) else emptyList()
         }
-        val query = GetPublishedWorkoutSnapshotService(repository)
+        val query = GetPublishedWorkoutSnapshotService(
+            repository,
+            CurrentWorkoutViewer { WorkoutViewer("athlete-1", seesAllPrivate = false) },
+        )
 
         val result = query.get(boxId, publicationId)
 

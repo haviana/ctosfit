@@ -25,12 +25,20 @@ class ManageExercisesService(
                 equipment = command.equipment,
                 instructions = command.instructions,
                 mediaReference = command.mediaReference,
+                defaultMeasure = command.defaultMeasure,
             ),
         )
 
     override fun update(exerciseId: ExerciseId, command: SaveExerciseCommand): Exercise =
         exerciseRepository.findByTenantAndId(currentTenantProvider.currentTenantId(), exerciseId)
-            ?.update(command.name, command.category, command.equipment, command.instructions, command.mediaReference)
+            ?.update(
+                command.name,
+                command.category,
+                command.equipment,
+                command.instructions,
+                command.mediaReference,
+                command.defaultMeasure,
+            )
             ?.let(exerciseRepository::save)
             ?: throw ExerciseNotFoundException()
 
@@ -40,6 +48,14 @@ class ManageExercisesService(
             ?.let(exerciseRepository::save)
             ?: throw ExerciseNotFoundException()
 
-    override fun search(query: String, includeArchived: Boolean): List<Exercise> =
-        exerciseRepository.searchByTenant(currentTenantProvider.currentTenantId(), query.trim(), includeArchived)
+    override fun search(query: String, includeArchived: Boolean, category: String?): List<Exercise> {
+        val tenantId = currentTenantProvider.currentTenantId()
+        exerciseRepository.ensureStandardCatalog(tenantId)
+        return exerciseRepository.searchByTenant(
+            tenantId,
+            query.trim(),
+            includeArchived,
+            category?.trim()?.takeIf { it.isNotEmpty() },
+        )
+    }
 }

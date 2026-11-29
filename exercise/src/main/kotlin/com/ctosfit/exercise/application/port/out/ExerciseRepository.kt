@@ -10,5 +10,13 @@ interface ExerciseRepository {
 
     fun findByTenantAndId(tenantId: TenantId, exerciseId: ExerciseId): Exercise?
 
-    fun searchByTenant(tenantId: TenantId, query: String, includeArchived: Boolean): List<Exercise>
+    fun searchByTenant(
+        tenantId: TenantId,
+        query: String,
+        includeArchived: Boolean,
+        category: String? = null,
+    ): List<Exercise>
+
+    /** Copies missing catalog rows into this box. Archived copies keep their seed key and are not recreated. */
+    fun ensureStandardCatalog(tenantId: TenantId) {}
 }

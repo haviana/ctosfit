@@ -19,7 +19,9 @@ import com.ctosfit.programming.domain.WorkoutBlockId
 import com.ctosfit.programming.domain.WorkoutDraft
 import com.ctosfit.programming.domain.WorkoutId
 import com.ctosfit.programming.domain.WorkoutPublication
+import com.ctosfit.programming.domain.WorkoutAudience
 import com.ctosfit.programming.domain.WorkoutFormat
+import com.ctosfit.programming.domain.WorkoutVisibility
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import tools.jackson.module.kotlin.readValue
 import java.math.BigDecimal
@@ -40,16 +42,68 @@ class JdbcWorkoutRepositories(
 
     override fun findByBoxAndId(boxId: BoxId, workoutId: WorkoutId): WorkoutDraft? =
         dataSource.connection.use { connection ->
-            connection.prepareStatement(
-                "SELECT id, box_id, title, version, content_json FROM workout_drafts WHERE box_id = ? AND id = ?",
+            val loaded = connection.prepareStatement(
+                """
+                SELECT id, box_id, title, version, content_json, visibility
+                FROM workout_drafts WHERE box_id = ? AND id = ?
+                """.trimIndent(),
             ).use { statement ->
                 statement.setObject(1, uuid(boxId.value))
                 statement.setObject(2, uuid(workoutId.value))
                 statement.executeQuery().use { rows ->
-                    if (!rows.next()) null else rows.toDraft()
+                    if (!rows.next()) null else rows.toDraft(emptySet())
+                }
+            } ?: return@use null
+            val athletes = athleteIds(connection, "workout_draft_assignments", "workout_id", boxId, workoutId.value)
+            loaded.withAudience(athletes)
+        }
+
+    override fun findAudience(boxId: BoxId, workoutId: WorkoutId): WorkoutAudience =
+        dataSource.connection.use { connection ->
+            val visibility = connection.prepareStatement(
+                "SELECT visibility FROM workout_drafts WHERE box_id = ? AND id = ?",
+            ).use { statement ->
+                statement.setObject(1, uuid(boxId.value))
+                statement.setObject(2, uuid(workoutId.value))
+                statement.executeQuery().use { rows ->
+                    if (!rows.next()) WorkoutVisibility.BOX else WorkoutVisibility.valueOf(rows.getString("visibility"))
                 }
             }
+            val athletes = athleteIds(connection, "workout_draft_assignments", "workout_id", boxId, workoutId.value)
+            if (visibility == WorkoutVisibility.BOX) WorkoutAudience.box() else WorkoutAudience(visibility, athletes)
         }
+
+    override fun saveAudience(boxId: BoxId, workoutId: WorkoutId, audience: WorkoutAudience) {
+        dataSource.connection.use { connection ->
+            val previousAutoCommit = connection.autoCommit
+            connection.autoCommit = false
+            try {
+                val updated = connection.prepareStatement(
+                    "UPDATE workout_drafts SET visibility = ?, updated_at = CURRENT_TIMESTAMP WHERE box_id = ? AND id = ?",
+                ).use { statement ->
+                    statement.setString(1, audience.visibility.name)
+                    statement.setObject(2, uuid(boxId.value))
+                    statement.setObject(3, uuid(workoutId.value))
+                    statement.executeUpdate()
+                }
+                if (updated != 1) throw IllegalArgumentException("Workout draft was not found")
+                connection.prepareStatement(
+                    "DELETE FROM workout_draft_assignments WHERE box_id = ? AND workout_id = ?",
+                ).use { statement ->
+                    statement.setObject(1, uuid(boxId.value))
+                    statement.setObject(2, uuid(workoutId.value))
+                    statement.executeUpdate()
+                }
+                insertAthletes(connection, "workout_draft_assignments", "workout_id", boxId, workoutId.value, audience.athleteIds)
+                connection.commit()
+            } catch (exception: Exception) {
+                connection.rollback()
+                throw exception
+            } finally {
+                connection.autoCommit = previousAutoCommit
+            }
+        }
+    }
 
     override fun save(draft: WorkoutDraft): WorkoutDraft {
         val document = WorkoutDocument.from(draft.title, draft.version, draft.blocks)
@@ -92,8 +146,8 @@ class JdbcWorkoutRepositories(
                 connection.prepareStatement(
                     """
                     INSERT INTO workout_publications
-                        (id, box_id, workout_id, version, title, scheduled_for, published_at, published_by, content_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
+                        (id, box_id, workout_id, version, title, scheduled_for, published_at, published_by, content_json, visibility)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
                     """.trimIndent(),
                 ).use { statement ->
                     statement.setObject(1, uuid(publication.id.value))
@@ -105,8 +159,17 @@ class JdbcWorkoutRepositories(
                     statement.setObject(7, OffsetDateTime.ofInstant(publication.publishedAt, ZoneOffset.UTC))
                     statement.setString(8, publication.publishedBy.value)
                     statement.setString(9, json)
+                    statement.setString(10, publication.visibility.name)
                     statement.executeUpdate()
                 }
+                insertAthletes(
+                    connection,
+                    "workout_assignments",
+                    "publication_id",
+                    publication.boxId,
+                    publication.id.value,
+                    publication.assignedAthleteIds,
+                )
                 insertPublicationMetrics(connection, publication)
                 insertPublicationPrescriptions(connection, publication)
                 connection.commit()
@@ -128,7 +191,7 @@ class JdbcWorkoutRepositories(
             connection.prepareStatement(
                 """
                 SELECT id, box_id, workout_id, version, title, scheduled_for,
-                       published_at, published_by, content_json
+                       published_at, published_by, content_json, visibility
                 FROM workout_publications
                 WHERE box_id = ? AND id = ?
                 """.trimIndent(),
@@ -138,7 +201,7 @@ class JdbcWorkoutRepositories(
                 statement.executeQuery().use { rows ->
                     if (!rows.next()) null else rows.toPublication()
                 }
-            }
+            }?.withAssignees(athleteIds(connection, "workout_assignments", "publication_id", boxId, publicationId.value))
         }
 
     override fun findByBoxAndScheduledDate(boxId: BoxId, scheduledFor: LocalDate): List<WorkoutPublication> =
@@ -146,7 +209,7 @@ class JdbcWorkoutRepositories(
             connection.prepareStatement(
                 """
                 SELECT id, box_id, workout_id, version, title, scheduled_for,
-                       published_at, published_by, content_json
+                       published_at, published_by, content_json, visibility
                 FROM workout_publications
                 WHERE box_id = ? AND scheduled_for = ?
                 ORDER BY published_at DESC, version DESC, id DESC
@@ -154,10 +217,15 @@ class JdbcWorkoutRepositories(
             ).use { statement ->
                 statement.setObject(1, uuid(boxId.value))
                 statement.setDate(2, Date.valueOf(scheduledFor))
-                statement.executeQuery().use { rows ->
+                val publications = statement.executeQuery().use { rows ->
                     buildList {
                         while (rows.next()) add(rows.toPublication())
                     }
+                }
+                publications.map { publication ->
+                    publication.withAssignees(
+                        athleteIds(connection, "workout_assignments", "publication_id", boxId, publication.id.value),
+                    )
                 }
             }
         }
@@ -195,7 +263,7 @@ class JdbcWorkoutRepositories(
         }
     }
 
-    private fun ResultSet.toDraft(): WorkoutDraft {
+    private fun ResultSet.toDraft(athleteIds: Set<String>): WorkoutDraft {
         val draftId = WorkoutId(getObject("id", UUID::class.java).toString())
         val boxId = BoxId(getObject("box_id", UUID::class.java).toString())
         val title = getString("title")
@@ -207,7 +275,10 @@ class JdbcWorkoutRepositories(
         check(document.title == title && document.version == version) {
             "Persisted workout draft metadata does not match its content"
         }
-        return WorkoutDraft(draftId, boxId, title, document.blocks.map(WorkoutBlockDocument::toDomain), version)
+        val visibility = WorkoutVisibility.valueOf(getString("visibility"))
+        return WorkoutDraft(
+            draftId, boxId, title, document.blocks.map(WorkoutBlockDocument::toDomain), version, visibility, athleteIds,
+        )
     }
 
     private fun ResultSet.toPublication(): WorkoutPublication {
@@ -236,7 +307,49 @@ class JdbcWorkoutRepositories(
             publishedAt = publishedAt,
             publishedBy = publishedBy,
             blocks = document.blocks.map(WorkoutBlockDocument::toDomain),
+            visibility = WorkoutVisibility.valueOf(getString("visibility")),
         )
+    }
+
+    private fun athleteIds(
+        connection: Connection,
+        table: String,
+        ownerColumn: String,
+        boxId: BoxId,
+        ownerId: String,
+    ): Set<String> {
+        val sql = "SELECT athlete_id FROM $table WHERE box_id = ? AND $ownerColumn = ? ORDER BY athlete_id"
+        return connection.prepareStatement(sql).use { statement ->
+            statement.setObject(1, uuid(boxId.value))
+            statement.setObject(2, uuid(ownerId))
+            statement.executeQuery().use { rows ->
+                buildSet {
+                    while (rows.next()) add(rows.getString("athlete_id"))
+                }
+            }
+        }
+    }
+
+    private fun insertAthletes(
+        connection: Connection,
+        table: String,
+        ownerColumn: String,
+        boxId: BoxId,
+        ownerId: String,
+        athleteIds: Set<String>,
+    ) {
+        if (athleteIds.isEmpty()) return
+        connection.prepareStatement(
+            "INSERT INTO $table (box_id, $ownerColumn, athlete_id) VALUES (?, ?, ?)",
+        ).use { statement ->
+            athleteIds.sorted().forEach { athleteId ->
+                statement.setObject(1, uuid(boxId.value))
+                statement.setObject(2, uuid(ownerId))
+                statement.setString(3, athleteId)
+                statement.addBatch()
+            }
+            statement.executeBatch()
+        }
     }
 
     private fun uuid(value: String): UUID = UUID.fromString(value)
@@ -263,6 +376,10 @@ private data class WorkoutBlockDocument(
     val instructions: String?,
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val partnerMode: PartnerMode? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val timeCapSeconds: Int? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val timeSlot: String? = null,
 ) {
     fun toDomain() = WorkoutBlock(
         id = WorkoutBlockId(id),
@@ -272,6 +389,8 @@ private data class WorkoutBlockDocument(
         movements = movements.map(MovementDocument::toDomain),
         instructions = instructions,
         partnerMode = partnerMode,
+        timeCapSeconds = timeCapSeconds,
+        timeSlot = timeSlot,
     )
 
     companion object {
@@ -283,6 +402,8 @@ private data class WorkoutBlockDocument(
             movements = block.movements.map(MovementDocument::from),
             instructions = block.instructions,
             partnerMode = block.partnerMode,
+            timeCapSeconds = block.timeCapSeconds,
+            timeSlot = block.timeSlot,
         )
     }
 }
@@ -311,6 +432,7 @@ private data class WorkoutFormatDocument(
         "ROUNDS_AND_REPS" -> WorkoutFormat.RoundsAndReps(rounds)
         "SETS_AND_REPS" -> WorkoutFormat.SetsAndReps(requireNotNull(sets), restSeconds)
         "CHIPPER" -> WorkoutFormat.Chipper(timeCapSeconds)
+        "NOTES" -> WorkoutFormat.Notes
         else -> throw IllegalStateException("Unsupported persisted workout format")
     }
 
@@ -332,6 +454,7 @@ private data class WorkoutFormatDocument(
                 "SETS_AND_REPS", sets = format.sets, restSeconds = format.restSeconds,
             )
             is WorkoutFormat.Chipper -> WorkoutFormatDocument("CHIPPER", timeCapSeconds = format.timeCapSeconds)
+            WorkoutFormat.Notes -> WorkoutFormatDocument("NOTES")
         }
     }
 }

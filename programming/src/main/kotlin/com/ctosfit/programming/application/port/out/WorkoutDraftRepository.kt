@@ -1,6 +1,7 @@
 package com.ctosfit.programming.application.port.out
 
 import com.ctosfit.programming.domain.BoxId
+import com.ctosfit.programming.domain.WorkoutAudience
 import com.ctosfit.programming.domain.WorkoutDraft
 import com.ctosfit.programming.domain.WorkoutId
 
@@ -9,4 +10,8 @@ interface WorkoutDraftRepository {
     fun findByBoxAndId(boxId: BoxId, workoutId: WorkoutId): WorkoutDraft?
 
     fun save(draft: WorkoutDraft): WorkoutDraft
+
+    fun findAudience(boxId: BoxId, workoutId: WorkoutId): WorkoutAudience = WorkoutAudience.box()
+
+    fun saveAudience(boxId: BoxId, workoutId: WorkoutId, audience: WorkoutAudience) {}
 }

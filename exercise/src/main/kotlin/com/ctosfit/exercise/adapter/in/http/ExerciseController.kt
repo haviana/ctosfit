@@ -3,11 +3,13 @@ package com.ctosfit.exercise.adapter.`in`.http
 import com.ctosfit.exercise.application.port.`in`.ManageExercises
 import com.ctosfit.exercise.application.port.`in`.SaveExerciseCommand
 import com.ctosfit.exercise.application.service.ExerciseNotFoundException
+import com.ctosfit.exercise.domain.DefaultMeasure
 import com.ctosfit.exercise.domain.Exercise
 import com.ctosfit.exercise.domain.ExerciseCategory
 import com.ctosfit.exercise.domain.ExerciseId
 import com.ctosfit.exercise.domain.ExerciseName
 import java.time.Instant
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -27,6 +29,7 @@ data class SaveExerciseRequest(
     val equipment: Set<String> = emptySet(),
     val instructions: String? = null,
     val mediaReference: String? = null,
+    val defaultMeasure: String? = null,
 ) {
     fun toCommand(): SaveExerciseCommand = SaveExerciseCommand(
         name = ExerciseName(name),
@@ -34,6 +37,7 @@ data class SaveExerciseRequest(
         equipment = equipment,
         instructions = instructions,
         mediaReference = mediaReference,
+        defaultMeasure = defaultMeasure?.let { enumValueOf<DefaultMeasure>(it) },
     )
 }
 
@@ -45,6 +49,8 @@ data class ExerciseResponse(
     val instructions: String?,
     val mediaReference: String?,
     val archivedAt: Instant?,
+    val defaultMeasure: String? = null,
+    val seedKey: String? = null,
 ) {
     companion object {
         fun from(exercise: Exercise) = ExerciseResponse(
@@ -55,6 +61,8 @@ data class ExerciseResponse(
             instructions = exercise.instructions,
             mediaReference = exercise.mediaReference,
             archivedAt = exercise.archivedAt,
+            defaultMeasure = exercise.defaultMeasure?.name,
+            seedKey = exercise.seedKey,
         )
     }
 }
@@ -73,8 +81,9 @@ class ExerciseController(
     fun search(
         @RequestParam(defaultValue = "") query: String,
         @RequestParam(defaultValue = "false") includeArchived: Boolean,
+        @RequestParam(required = false) category: String?,
     ): List<ExerciseResponse> =
-        manageExercises.search(query, includeArchived).map(ExerciseResponse::from)
+        manageExercises.search(query, includeArchived, category).map(ExerciseResponse::from)
 
     @PutMapping("/{exerciseId}")
     fun update(
@@ -88,7 +97,20 @@ class ExerciseController(
         ExerciseResponse.from(manageExercises.archive(ExerciseId(exerciseId), Instant.now()))
 }
 
-@RestControllerAdvice(assignableTypes = [ExerciseController::class])
+@RestController
+@RequestMapping("/api/athletes/exercises")
+class AthleteExerciseController(
+    @Qualifier("athleteExerciseSearch") private val manageExercises: ManageExercises,
+) {
+    @GetMapping
+    fun search(
+        @RequestParam(defaultValue = "") query: String,
+        @RequestParam(required = false) category: String?,
+    ): List<ExerciseResponse> =
+        manageExercises.search(query, includeArchived = false, category = category).map(ExerciseResponse::from)
+}
+
+@RestControllerAdvice(assignableTypes = [ExerciseController::class, AthleteExerciseController::class])
 class ExerciseHttpExceptionHandler {
     @ExceptionHandler(IllegalArgumentException::class)
     fun badRequest(exception: IllegalArgumentException): ResponseEntity<Map<String, String>> =
