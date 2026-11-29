@@ -2,13 +2,14 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createApiClient } from "./api-client";
 import { createAuthService, type AuthSession } from "./auth";
 import InviteManager from "./InviteManager";
+import {
+  BlockPrescription, readResultMetricId, readWorkoutFormat, ResultMovementField, workoutFormats, WorkoutFormatFields,
+  type PartnerMode, type WorkoutBlock, type WorkoutFormatKind,
+} from "./workout-prescription";
 
 type Exercise = { id: string; name: string; category: string; equipment: string[] };
-type MovementTarget = { kind: string; value: string; unit?: string | null };
-type Movement = { exerciseId: string; movementName: string; variants: Record<string, MovementTarget[]> };
-type Block = { id: string; title: string; intent: string; format: Record<string, unknown> | null; movements: Movement[]; instructions?: string | null };
-type Draft = { id: string; title: string; version: number; blocks: Block[] };
-type Publication = { id: string; title: string; workoutId: string; version: number; scheduledFor: string; publishedAt: string; blocks: Block[] };
+type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[] };
+type Publication = { id: string; title: string; workoutId: string; version: number; scheduledFor: string; publishedAt: string; blocks: WorkoutBlock[] };
 type Result = { id: string; publicationId: string; metricId: string; prescriptionId: string; submittedAt: string; score: { type: string; amount?: number; unit?: string; elapsedSeconds?: number; timeOutcome?: string; reps?: number; rounds?: number; additionalReps?: number; calories?: number; completionStatus?: string } };
 type Best = { metricId: string; prescriptionId: string; resultId: string; achievedAt: string; score: Result["score"] };
 type Membership = { id: string; userId: string; boxId: string; role: Role; status: "ACTIVE" | "INACTIVE" };
@@ -201,17 +202,35 @@ function Workspace({ apiUrl, session, boxId, role, onUnauthorized, drafts, onDra
         const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify({ name: String(form.get("name")), category: String(form.get("category")), equipment: [] }) });
         setExercises(items => [created, ...items]);
       })}><h4>Add exercise</h4><label>Name<input required name="name" maxLength={120} /></label><label>Category<input required name="category" maxLength={80} /></label><button className="button button-dark" disabled={busy}>Save exercise</button></form>
-      <form className="workspace-form" onSubmit={event => void submit(event, async form => {
-        const exerciseId = String(form.get("exerciseId"));
-        if (!exerciseId) throw new Error("Add an exercise before creating a workout.");
-        const reps = Number(form.get("reps"));
+      <WorkoutDraftForm exercises={exercises} busy={busy} onSubmit={(event, kind) => void submit(event, async form => {
         const title = String(form.get("title"));
-        const formatKind = String(form.get("format"));
-        const duration = Number(form.get("duration"));
-        const block = { title: String(form.get("blockTitle")), intent: "CONDITIONING", format: formatKind === "AMRAP" ? { kind: "AMRAP", durationSeconds: duration } : { kind: "FOR_TIME", timeCapSeconds: duration || null }, movements: [{ exerciseId, movementName: String(form.get("movementName")), variants: { RX: [{ kind: "REPETITIONS", value: String(reps) }], SCALED: [{ kind: "REPETITIONS", value: String(Math.max(1, Math.floor(reps * 0.75))) }], BEGINNER: [{ kind: "REPETITIONS", value: String(Math.max(1, Math.floor(reps * 0.5))) }] } }] };
-        const created = await actions.call<Draft>("/api/coaches/workouts", { method: "POST", body: JSON.stringify({ title, blocks: [block] }) });
+        const movementNames = form.getAll("movementName");
+        const repetitions = form.getAll("reps");
+        const movements = form.getAll("exerciseId").map((exerciseId, index) => {
+          const reps = Number(repetitions[index]);
+          return {
+            exerciseId: String(exerciseId),
+            movementName: String(movementNames[index]),
+            variants: {
+              RX: [{ kind: "REPETITIONS", value: String(reps) }],
+              SCALED: [{ kind: "REPETITIONS", value: String(Math.max(1, Math.floor(reps * 0.75))) }],
+              BEGINNER: [{ kind: "REPETITIONS", value: String(Math.max(1, Math.floor(reps * 0.5))) }],
+            },
+          };
+        });
+        const block = {
+          title: String(form.get("blockTitle")),
+          intent: "CONDITIONING",
+          format: readWorkoutFormat(kind, form),
+          movements,
+          partnerMode: (form.get("partnerMode") || null) as PartnerMode | null,
+          instructions: String(form.get("instructions")).trim() || null,
+        };
+        const created = await actions.call<Draft>("/api/coaches/workouts", {
+          method: "POST", body: JSON.stringify({ title, blocks: [block] }),
+        });
         if (mounted.current) onDraftCreated(created);
-      })}><h4>Create workout draft</h4><label>Session title<input name="title" required maxLength={160} /></label><label>Exercise<select name="exerciseId" required defaultValue=""><option value="" disabled>Select an exercise</option>{exercises.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Movement name<input name="movementName" required /></label><div className="workspace-form-row"><label>Block title<input name="blockTitle" required defaultValue="Conditioning" /></label><label>Format<select name="format"><option value="FOR_TIME">For time</option><option value="AMRAP">AMRAP</option></select></label></div><div className="workspace-form-row"><label>Repetitions<input name="reps" type="number" min="1" required defaultValue="21" /></label><label>{"Duration / time cap (seconds)"}<input name="duration" type="number" min="1" defaultValue="600" /></label></div><button className="button button-dark" disabled={busy}>Save draft</button></form>
+      })} />
     </div>
     <div className="live-list"><h4>Exercises in this box</h4>{exercises.length ? exercises.map(item => <div className="live-list-row" key={item.id}><strong>{item.name}</strong><span>{item.category}</span><code>{item.id}</code></div>) : <p>No exercises loaded yet.</p>}</div>
     <div className="live-list"><h4>Drafts created this session</h4>{drafts.length ? drafts.map(item => <DraftRow key={item.id} draft={item} actions={actions} onError={setContextError} onBusy={setContextBusy} onPublished={load} />) : <p>Create a draft to publish a dated immutable workout.</p>}</div>
@@ -270,6 +289,57 @@ function MembershipRow({ member, disabled, onDeactivate, onUpdateRole }: { membe
   return <div className="member-row"><div><strong>{member.userId}</strong><small>{member.status}</small></div>{member.status === "ACTIVE" && <><select aria-label={`Role for ${member.userId}`} value={role} onChange={event => setRole(event.target.value as Role)}>{["BOX_OWNER", "COACH", "ATHLETE"].map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select><button type="button" className="subtle-button" disabled={disabled || role === member.role} onClick={() => void onUpdateRole(member.userId, role)}>Save role</button><button type="button" className="subtle-button" disabled={disabled} onClick={() => void onDeactivate(member.userId)}>Deactivate</button></>}</div>;
 }
 
+function WorkoutDraftForm({ exercises, busy, onSubmit }: {
+  exercises: Exercise[];
+  busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>, kind: WorkoutFormatKind) => void;
+}) {
+  const [kind, setKind] = useState<WorkoutFormatKind>("FOR_TIME");
+  const [rows, setRows] = useState([0]);
+  const nextRow = useRef(1);
+
+  return <form className="workspace-form" onSubmit={event => onSubmit(event, kind)}>
+    <h4>Create workout draft</h4>
+    <label>Session title<input name="title" required maxLength={160} /></label>
+    <label>Block title<input name="blockTitle" required defaultValue="Conditioning" /></label>
+    <div className="workspace-form-row">
+      <label>Format
+        <select value={kind} onChange={event => setKind(event.target.value as WorkoutFormatKind)}>
+          {Object.entries(workoutFormats).map(([value, format]) =>
+            <option key={value} value={value}>{format.label}</option>)}
+        </select>
+      </label>
+      <label>Partner work
+        <select name="partnerMode" defaultValue="">
+          <option value="">Individual</option>
+          <option value="SHARED_WORK">In pairs · Split the work</option>
+          <option value="SYNCHRONIZED">In pairs · Synchronized</option>
+        </select>
+      </label>
+    </div>
+    <WorkoutFormatFields key={kind} kind={kind} />
+    <label>Instructions<input name="instructions" /></label>
+    {rows.map((row, index) => <fieldset key={row} className="workspace-form workout-movement-fields">
+      <legend>Movement {index + 1}</legend>
+      <label>Exercise
+        <select name="exerciseId" required defaultValue="">
+          <option value="" disabled>Select an exercise</option>
+          {exercises.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <label>Movement name<input name="movementName" required /></label>
+      <label>Repetitions<input name="reps" type="number" min="1" max="2147483647" required defaultValue="21" /></label>
+      {rows.length > 1 && <button type="button" className="subtle-button"
+        onClick={() => setRows(current => current.filter(id => id !== row))}>Remove movement {index + 1}</button>}
+    </fieldset>)}
+    <button type="button" className="subtle-button" onClick={() => {
+      const id = nextRow.current++;
+      setRows(current => [...current, id]);
+    }}>Add movement</button>
+    <button className="button button-dark" disabled={busy}>Save draft</button>
+  </form>;
+}
+
 function DraftRow({ draft, actions, onError, onBusy, onPublished }: { draft: Draft; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onPublished: () => Promise<void> }) {
   const [title, setTitle] = useState(draft.title);
   const [savedTitle, setSavedTitle] = useState(draft.title);
@@ -279,19 +349,36 @@ function DraftRow({ draft, actions, onError, onBusy, onPublished }: { draft: Dra
     catch (reason) { onError(parseError(reason)); }
     finally { onBusy(false); }
   }
-  return <form className="publish-row" onSubmit={event => {
-    event.preventDefault(); const form = new FormData(event.currentTarget); onBusy(true); onError("");
-    actions.call<Publication>(`/api/coaches/workouts/${draft.id}/publish`, { method: "POST", body: JSON.stringify({ scheduledFor: String(form.get("scheduledFor")) }) })
-      .then(() => onPublished()).catch(error => onError(parseError(error))).finally(() => onBusy(false));
-  }}><label>Draft title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label><span><small>Draft v{draft.version} · {draft.blocks.length} blocks</small><button className="subtle-button" type="button" disabled={!title.trim() || title.trim() === savedTitle} onClick={() => void rename()}>Save title</button></span><label>Publish date<input name="scheduledFor" type="date" required defaultValue={today()} /></label><button className="button button-lime" type="submit">Publish snapshot</button></form>;
+  return <div>
+    <form className="publish-row" onSubmit={event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      onBusy(true);
+      onError("");
+      actions.call<Publication>(`/api/coaches/workouts/${draft.id}/publish`, {
+        method: "POST", body: JSON.stringify({ scheduledFor: String(form.get("scheduledFor")) }),
+      }).then(() => onPublished()).catch(error => onError(parseError(error))).finally(() => onBusy(false));
+    }}>
+      <label>Draft title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>
+      <span>
+        <small>Draft v{draft.version} · {draft.blocks.length} blocks</small>
+        <button className="subtle-button" type="button" disabled={!title.trim() || title.trim() === savedTitle}
+          onClick={() => void rename()}>Save title</button>
+      </span>
+      <label>Publish date<input name="scheduledFor" type="date" required defaultValue={today()} /></label>
+      <button className="button button-lime" type="submit">Publish snapshot</button>
+    </form>
+    {draft.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
+  </div>;
 }
 
 function PublicationCard({ publication, actions, onError, onBusy, onSaved, busy }: { publication: Publication; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onSaved: () => Promise<void>; busy: boolean }) {
   const [scoreType, setScoreType] = useState("TIME");
   const [prescription, setPrescription] = useState("RX");
-  const firstMovement = publication.blocks.flatMap(block => block.movements)[0];
+  const movements = Array.from(new Map(publication.blocks.flatMap(block =>
+    block.movements.map(move => [move.exerciseId, move] as const))).values());
   async function log(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!firstMovement) { onError("This publication has no movement to score."); return; }
+    event.preventDefault(); if (movements.length === 0) { onError("This publication has no movement to score."); return; }
     const form = new FormData(event.currentTarget); const value = String(form.get("score"));
     let score: Record<string, unknown>;
     switch (scoreType) {
@@ -305,13 +392,13 @@ function PublicationCard({ publication, actions, onError, onBusy, onSaved, busy 
     }
     onBusy(true); onError("");
     try {
-      await actions.call<Result>("/api/athletes/results", { method: "POST", body: JSON.stringify({ publicationId: publication.id, metricId: firstMovement.exerciseId, prescriptionId: prescription, score }) });
+      await actions.call<Result>("/api/athletes/results", { method: "POST", body: JSON.stringify({ publicationId: publication.id, metricId: readResultMetricId(form, movements), prescriptionId: prescription, score }) });
       await onSaved();
     } catch (reason) { onError(parseError(reason)); }
     finally { onBusy(false); }
   }
-  return <article className="publication-card"><p className="demo-overline">PUBLISHED VERSION {publication.version} · {publication.scheduledFor}</p><h4>{publication.title}</h4>{publication.blocks.map(block => <section className="publication-block" key={block.id}><strong>{block.title}</strong><span>{block.intent.replaceAll("_", " ")}</span>{block.movements.map(move => <p key={move.exerciseId}>{move.movementName}: {Object.entries(move.variants).map(([variant, targets]) => `${variant} ${targets.map(target => target.value).join(" + ")}`).join(" · ")}</p>)}</section>)}
-    <form className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><div className="workspace-form-row"><label>Prescription<select value={prescription} onChange={event => setPrescription(event.target.value)}>{["RX", "SCALED", "BEGINNER"].map(value => <option key={value}>{value}</option>)}</select></label><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><label>Score{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</label>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<button className="button button-dark" disabled={busy}>Save result</button></form>
+  return <article className="publication-card"><p className="demo-overline">PUBLISHED VERSION {publication.version} · {publication.scheduledFor}</p><h4>{publication.title}</h4>{publication.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
+    <form key={publication.id} className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><ResultMovementField movements={movements} /><div className="workspace-form-row"><label>Prescription<select value={prescription} onChange={event => setPrescription(event.target.value)}>{["RX", "SCALED", "BEGINNER"].map(value => <option key={value}>{value}</option>)}</select></label><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><label>Score{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</label>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<button className="button button-dark" disabled={busy}>Save result</button></form>
   </article>;
 }
 

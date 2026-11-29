@@ -1,0 +1,11 @@
+{
+  "issueKey": "WOD-21",
+  "repository": "haviana/ctosfit",
+  "branch": "codex/factory/WOD-21",
+  "lockBranch": "codex/factory-lock/WOD-21",
+  "targetBranch": "main",
+  "runId": "factory-WOD-21-20261129T121330Z",
+  "implementer": "codex",
+  "claimedAt": "2026-11-29T12:13:30Z",
+  "pullRequestNumber": 32
+}

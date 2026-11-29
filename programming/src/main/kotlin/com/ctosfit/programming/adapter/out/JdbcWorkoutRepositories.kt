@@ -1,5 +1,6 @@
 package com.ctosfit.programming.adapter.out
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.ctosfit.programming.application.port.out.WorkoutDraftRepository
 import com.ctosfit.programming.application.port.out.WorkoutPublicationRepository
 import java.time.LocalDate
@@ -10,6 +11,7 @@ import com.ctosfit.programming.domain.ExerciseId
 import com.ctosfit.programming.domain.MovementPrescription
 import com.ctosfit.programming.domain.MovementTarget
 import com.ctosfit.programming.domain.MovementUnit
+import com.ctosfit.programming.domain.PartnerMode
 import com.ctosfit.programming.domain.PrescriptionVariant
 import com.ctosfit.programming.domain.PublicationId
 import com.ctosfit.programming.domain.WorkoutBlock
@@ -259,6 +261,8 @@ private data class WorkoutBlockDocument(
     val format: WorkoutFormatDocument?,
     val movements: List<MovementDocument>,
     val instructions: String?,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val partnerMode: PartnerMode? = null,
 ) {
     fun toDomain() = WorkoutBlock(
         id = WorkoutBlockId(id),
@@ -267,6 +271,7 @@ private data class WorkoutBlockDocument(
         format = format?.toDomain(),
         movements = movements.map(MovementDocument::toDomain),
         instructions = instructions,
+        partnerMode = partnerMode,
     )
 
     companion object {
@@ -277,6 +282,7 @@ private data class WorkoutBlockDocument(
             format = block.format?.let(WorkoutFormatDocument::from),
             movements = block.movements.map(MovementDocument::from),
             instructions = block.instructions,
+            partnerMode = block.partnerMode,
         )
     }
 }

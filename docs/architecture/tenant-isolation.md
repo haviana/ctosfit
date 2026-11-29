@@ -49,7 +49,7 @@ Both classes carry the JUnit tag `tenant-isolation`.
 ./gradlew :app:test -PincludeTags=tenant-isolation
 ```
 
-`./gradlew test` and `./gradlew check` run the suites as part of the full test task. CI checks that Docker is available, runs the build, and fails unless the JUnit reports match exactly: 26 tests in `PostgreSqlTenantIsolationTest` and 5 tests in `ExerciseTenantIsolationIntegrationTest`, with no failures, errors, or skips. Adding or removing a case requires the same change in `scripts/require-tenant-isolation-results.sh`. See [quality and CI](../development/quality-and-ci.md).
+`./gradlew test` and `./gradlew check` run the suites as part of the full test task. CI checks that Docker is available, runs the build, and fails unless the JUnit reports match exactly: 28 tests in `PostgreSqlTenantIsolationTest` and 5 tests in `ExerciseTenantIsolationIntegrationTest`, with no failures, errors, or skips. Adding or removing a case requires the same change in `scripts/require-tenant-isolation-results.sh`. See [quality and CI](../development/quality-and-ci.md).
 
 ## Residual risk
 
