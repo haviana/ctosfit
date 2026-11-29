@@ -46,9 +46,9 @@ class SecurityConfiguration {
             .authorizeHttpRequests {
                 it.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/accept-invite").permitAll()
                 it.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
-                it.requestMatchers(HttpMethod.POST, "/api/invites").authenticated()
-                it.requestMatchers(HttpMethod.GET, "/api/invites").authenticated()
-                it.requestMatchers(HttpMethod.DELETE, "/api/invites/**").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/api/invites").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
+                it.requestMatchers(HttpMethod.GET, "/api/invites").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
+                it.requestMatchers(HttpMethod.DELETE, "/api/invites/**").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
                 it.requestMatchers(HttpMethod.GET, "/api/invites/**").permitAll()
                 it.requestMatchers(HttpMethod.POST, "/api/boxes").authenticated()
                 it.requestMatchers("/api/box-owner/memberships", "/api/box-owner/memberships/{userId}").authenticated()

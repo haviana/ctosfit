@@ -28,6 +28,10 @@ export type AuthService = {
 
 const LOCAL_SESSION_KEY = "ctosfit.local.session";
 
+export function storeLocalSession(accessToken: string, expiresAt: number) {
+  sessionStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ accessToken, expiresAt }));
+}
+
 export function readAuthMode(): "local" | "oidc" {
   return import.meta.env.VITE_AUTH_MODE?.trim() === "oidc" ? "oidc" : "local";
 }
@@ -76,7 +80,7 @@ class LocalAuth implements AuthService {
     const token = await response.json() as { accessToken?: string; expiresIn?: number; expiresAt?: string };
     if (!token.accessToken || !token.expiresAt) throw new Error("Sign-in did not return a session.");
     const stored = { accessToken: token.accessToken, expiresAt: Date.parse(token.expiresAt) };
-    sessionStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(stored));
+    storeLocalSession(stored.accessToken, stored.expiresAt);
     const user = await this.loadUser(stored.accessToken);
     this.session = { ...stored, user };
     return this.session;

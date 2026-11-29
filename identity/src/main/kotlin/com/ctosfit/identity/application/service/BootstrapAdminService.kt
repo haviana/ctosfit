@@ -2,6 +2,7 @@ package com.ctosfit.identity.application.service
 
 import com.ctosfit.identity.application.port.out.PasswordHasher
 import com.ctosfit.identity.application.port.out.UserAccountRepository
+import com.ctosfit.identity.domain.DuplicateAccountException
 import com.ctosfit.identity.domain.EmailAddress
 import com.ctosfit.identity.domain.RejectedInputException
 import com.ctosfit.identity.domain.Role
@@ -31,15 +32,19 @@ class BootstrapAdminService(
             )
         }
         val address = EmailAddress.parse(trimmedEmail)
-        users.insert(
-            UserAccount(
-                id = UserId(UUID.randomUUID().toString()),
-                email = address.value,
-                displayName = "Administrator",
-                passwordHash = passwords.hash(password),
-                roles = setOf(Role.BOX_OWNER),
-                createdAt = clock.instant(),
-            ),
-        )
+        try {
+            users.insert(
+                UserAccount(
+                    id = UserId(UUID.randomUUID().toString()),
+                    email = address.value,
+                    displayName = "Administrator",
+                    passwordHash = passwords.hash(password),
+                    roles = setOf(Role.BOX_OWNER),
+                    createdAt = clock.instant(),
+                ),
+            )
+        } catch (_: DuplicateAccountException) {
+            return
+        }
     }
 }

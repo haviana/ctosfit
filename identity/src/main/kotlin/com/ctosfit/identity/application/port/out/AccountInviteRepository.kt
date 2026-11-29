@@ -7,6 +7,7 @@ interface AccountInviteRepository {
     fun insert(invite: AccountInvite)
     fun findByTokenHash(tokenHash: String): AccountInvite?
     fun findPending(now: Instant): List<AccountInvite>
+    fun hasPendingEmail(email: String, now: Instant): Boolean
     fun deletePending(id: String): Boolean
     /**
      * Inserts the user and marks the invite accepted in one transaction.

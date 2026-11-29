@@ -11,3 +11,6 @@ class InviteForbiddenException(message: String) : RuntimeException(message)
 class InviteNotValidException : RuntimeException("This invite is no longer valid.")
 
 class RejectedInputException(message: String) : RuntimeException(message)
+
+/** Another insert won the race for this email. */
+class DuplicateAccountException : RuntimeException()

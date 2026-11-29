@@ -41,8 +41,11 @@ class ManageAccountInvitesService(
         if (users.findByEmail(address.value) != null) {
             throw InviteForbiddenException("That email already has an account.")
         }
-        val generated = tokens.generate()
         val now = clock.instant()
+        if (invites.hasPendingEmail(address.value, now)) {
+            throw InviteForbiddenException("That email already has a pending invite.")
+        }
+        val generated = tokens.generate()
         val invite = AccountInvite(
             id = UUID.randomUUID().toString(),
             email = address.value,

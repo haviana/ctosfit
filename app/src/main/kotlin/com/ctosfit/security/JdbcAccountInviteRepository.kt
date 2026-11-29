@@ -43,6 +43,14 @@ class JdbcAccountInviteRepository(
         }
     }
 
+    override fun hasPendingEmail(email: String, now: Instant): Boolean = dataSource.connection.use { connection ->
+        connection.prepareStatement("SELECT 1 FROM invites WHERE email = ? AND accepted_at IS NULL AND expires_at > ?").use { statement ->
+            statement.setString(1, email)
+            statement.setTimestamp(2, Timestamp.from(now))
+            statement.executeQuery().use { rows -> rows.next() }
+        }
+    }
+
     override fun findPending(now: Instant): List<AccountInvite> = dataSource.connection.use { connection ->
         connection.prepareStatement("$SELECT WHERE accepted_at IS NULL AND expires_at > ? ORDER BY created_at DESC").use { statement ->
             statement.setTimestamp(1, Timestamp.from(now))

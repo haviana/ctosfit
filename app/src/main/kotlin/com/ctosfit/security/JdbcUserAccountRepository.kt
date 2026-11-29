@@ -4,7 +4,9 @@ import com.ctosfit.identity.application.port.out.UserAccountRepository
 import com.ctosfit.identity.domain.Role
 import com.ctosfit.identity.domain.UserAccount
 import com.ctosfit.identity.domain.UserId
+import com.ctosfit.identity.domain.DuplicateAccountException
 import java.sql.ResultSet
+import java.sql.SQLException
 import java.sql.Timestamp
 import javax.sql.DataSource
 
@@ -28,7 +30,12 @@ class JdbcUserAccountRepository(private val dataSource: DataSource) : UserAccoun
                 "INSERT INTO users (id, email, display_name, password_hash, roles, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             ).use { statement ->
                 bind(statement, account)
-                statement.executeUpdate()
+                try {
+                    statement.executeUpdate()
+                } catch (ex: SQLException) {
+                    if (ex.sqlState == "23505") throw DuplicateAccountException()
+                    throw ex
+                }
             }
         }
     }

@@ -7,6 +7,7 @@ import com.ctosfit.identity.application.port.out.PasswordHasher
 import com.ctosfit.identity.application.port.out.UserAccountRepository
 import com.ctosfit.identity.domain.AccountInvite
 import com.ctosfit.identity.domain.AuthenticatedUser
+import com.ctosfit.identity.domain.DuplicateAccountException
 import com.ctosfit.identity.domain.AuthenticationUnavailableException
 import com.ctosfit.identity.domain.InvalidCredentialsException
 import com.ctosfit.identity.domain.InviteForbiddenException
@@ -94,6 +95,9 @@ class AccountAuthServiceTest {
         val created = invitesFor(owner).create("new-coach@box.test", Role.COACH)
         assertEquals("http://ctosfit.test/invite/raw-token", created.inviteLink)
         assertEquals(Role.COACH, invitesFor(owner).preview("raw-token").role)
+        assertEquals(listOf(created.id), invitesFor(owner).listPending().map { it.id })
+        assertEquals(emptyList(), invitesFor(coach).listPending())
+        assertFailsWith<InviteForbiddenException> { invitesFor(owner).create("new-coach@box.test", Role.ATHLETE) }
         assertFailsWith<InviteForbiddenException> { invitesFor(coach).revoke(created.id) }
         invitesFor(owner).revoke(created.id)
         assertFailsWith<InviteNotValidException> { invitesFor(owner).preview("raw-token") }
@@ -125,6 +129,7 @@ class AccountAuthServiceTest {
         bootstrap.ensure("other@box.test", "bootstrap-password")
         assertEquals(1, users.count())
         assertFailsWith<RejectedInputException> { BootstrapAdminService(FakeUsers(), passwords, clock).ensure("short@box.test", "short") }
+        BootstrapAdminService(RacingUsers(), passwords, clock).ensure("admin@box.test", "bootstrap-password")
     }
 
     private fun invitesFor(caller: AuthenticatedUser) = ManageAccountInvitesService(
@@ -167,6 +172,13 @@ private class FakeHasher : PasswordHasher {
     override fun matches(password: String, passwordHash: String) = passwordHash == "hash:$password"
 }
 
+private class RacingUsers : UserAccountRepository {
+    override fun count() = 0L
+    override fun findByEmail(email: String): UserAccount? = null
+    override fun findById(id: UserId): UserAccount? = null
+    override fun insert(account: UserAccount) = throw DuplicateAccountException()
+}
+
 private class FakeUsers : UserAccountRepository {
     private val accounts = mutableListOf<UserAccount>()
     override fun count() = accounts.size.toLong()
@@ -184,6 +196,7 @@ private class FakeInvites(private val users: FakeUsers) : AccountInviteRepositor
     }
     override fun findByTokenHash(tokenHash: String) = invites.firstOrNull { it.tokenHash == tokenHash }
     override fun findPending(now: Instant) = invites.filter { it.acceptedAt == null && it.expiresAt.isAfter(now) }
+    override fun hasPendingEmail(email: String, now: Instant) = findPending(now).any { it.email == email }
     override fun deletePending(id: String): Boolean {
         val index = invites.indexOfFirst { it.id == id && it.acceptedAt == null }
         if (index < 0) return false

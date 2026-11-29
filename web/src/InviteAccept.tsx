@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { createAuthService, type AuthRole, type AuthSession } from "./auth";
+import { createAuthService, storeLocalSession, type AuthRole, type AuthSession } from "./auth";
 
 type Preview = { email: string; role: AuthRole };
 
@@ -45,7 +45,7 @@ export default function InviteAccept() {
       });
       const body = await response.json().catch(() => null) as { accessToken?: string; expiresAt?: string; error?: string } | null;
       if (!response.ok || !body?.accessToken || !body.expiresAt) throw new Error(body?.error || "This invite could not be accepted.");
-      sessionStorage.setItem("ctosfit.local.session", JSON.stringify({ accessToken: body.accessToken, expiresAt: Date.parse(body.expiresAt) }));
+      storeLocalSession(body.accessToken, Date.parse(body.expiresAt));
       const restored = await auth.restore();
       setSession(restored);
     } catch (reason) {
