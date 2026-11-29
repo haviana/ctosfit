@@ -32,19 +32,30 @@ import com.ctosfit.identity.domain.UserId
 import com.ctosfit.programming.application.port.`out`.CoachContext
 import com.ctosfit.programming.application.port.`out`.CurrentBoxContextProvider
 import com.ctosfit.programming.application.port.`out`.CurrentCoachContextProvider
+import com.ctosfit.programming.application.port.`in`.AssignWorkoutAudience
 import com.ctosfit.programming.application.port.`in`.CreateWorkoutDraft
 import com.ctosfit.programming.application.port.`in`.EditWorkoutDraft
 import com.ctosfit.programming.application.port.`in`.GetPublishedWorkoutSnapshot
 import com.ctosfit.programming.application.port.`in`.GetScheduledWorkoutSnapshots
+import com.ctosfit.programming.application.port.`in`.GetWorkoutDraft
+import com.ctosfit.programming.application.port.`in`.ManageDayLayouts
 import com.ctosfit.programming.application.port.`in`.PublishWorkout
+import com.ctosfit.programming.application.port.`out`.BoxRoster
+import com.ctosfit.programming.application.port.`out`.CurrentWorkoutViewer
+import com.ctosfit.programming.application.port.`out`.DayLayoutRepository
 import com.ctosfit.programming.application.port.`out`.WorkoutDraftRepository
 import com.ctosfit.programming.application.port.`out`.WorkoutPublicationRepository
+import com.ctosfit.programming.adapter.out.JdbcDayLayoutRepository
 import com.ctosfit.programming.adapter.out.JdbcWorkoutRepositories
+import com.ctosfit.programming.application.service.AssignWorkoutAudienceService
 import com.ctosfit.programming.application.service.CreateWorkoutDraftService
 import com.ctosfit.programming.application.service.EditWorkoutDraftService
 import com.ctosfit.programming.application.service.GetPublishedWorkoutSnapshotService
 import com.ctosfit.programming.application.service.GetScheduledWorkoutSnapshotsService
+import com.ctosfit.programming.application.service.GetWorkoutDraftService
+import com.ctosfit.programming.application.service.ManageDayLayoutsService
 import com.ctosfit.programming.application.service.PublishWorkoutService
+import com.ctosfit.programming.domain.WorkoutViewer
 import com.ctosfit.programming.domain.BoxId as ProgrammingBoxId
 import com.ctosfit.programming.domain.CoachId
 import com.ctosfit.programming.domain.PublicationId as ProgrammingPublicationId
@@ -69,6 +80,7 @@ import com.ctosfit.results.domain.MetricId
 import com.ctosfit.results.domain.PrescriptionId
 import com.ctosfit.results.domain.PublicationId as ResultsPublicationId
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
 import org.springframework.security.core.context.SecurityContextHolder
@@ -120,6 +132,7 @@ class TenantContextConfiguration {
         JdbcWorkoutResultRepository(dataSource)
 
     @Bean
+    @Primary
     fun manageExercises(
         exerciseRepository: ExerciseRepository,
         currentTenantProvider: CurrentTenantProvider,
@@ -163,21 +176,70 @@ class TenantContextConfiguration {
         workoutDraftRepository: WorkoutDraftRepository,
         workoutPublicationRepository: WorkoutPublicationRepository,
         currentCoachContextProvider: CurrentCoachContextProvider,
+        boxRoster: BoxRoster,
     ): PublishWorkout = PublishWorkoutService(
         workoutDraftRepository,
         workoutPublicationRepository,
         currentCoachContextProvider,
+        boxRoster,
+    )
+
+    @Bean
+    fun currentWorkoutViewer(): CurrentWorkoutViewer = CurrentWorkoutViewer {
+        val authentication = SecurityContextHolder.getContext().authentication
+        if (authentication == null || !authentication.isAuthenticated || authentication.name == "anonymousUser") {
+            throw AuthenticationCredentialsNotFoundException("An authenticated user is required")
+        }
+        val seesAllPrivate = authentication.authorities.any { it.authority == "BOX_OWNER" || it.authority == "COACH" }
+        WorkoutViewer(authentication.name, seesAllPrivate)
+    }
+
+    @Bean
+    fun boxRoster(dataSource: DataSource): BoxRoster = JdbcBoxRoster(dataSource)
+
+    @Bean
+    fun dayLayoutRepository(dataSource: DataSource): DayLayoutRepository = JdbcDayLayoutRepository(dataSource)
+
+    @Bean
+    fun manageDayLayouts(
+        dayLayoutRepository: DayLayoutRepository,
+        currentCoachContextProvider: CurrentCoachContextProvider,
+    ): ManageDayLayouts = ManageDayLayoutsService(dayLayoutRepository, currentCoachContextProvider)
+
+    @Bean
+    fun getWorkoutDraft(
+        workoutDraftRepository: WorkoutDraftRepository,
+        currentCoachContextProvider: CurrentCoachContextProvider,
+    ): GetWorkoutDraft = GetWorkoutDraftService(workoutDraftRepository, currentCoachContextProvider)
+
+    @Bean
+    fun assignWorkoutAudience(
+        workoutDraftRepository: WorkoutDraftRepository,
+        currentCoachContextProvider: CurrentCoachContextProvider,
+        boxRoster: BoxRoster,
+    ): AssignWorkoutAudience = AssignWorkoutAudienceService(
+        workoutDraftRepository,
+        currentCoachContextProvider,
+        boxRoster,
     )
 
     @Bean
     fun getPublishedWorkoutSnapshot(
         workoutPublicationRepository: WorkoutPublicationRepository,
-    ): GetPublishedWorkoutSnapshot = GetPublishedWorkoutSnapshotService(workoutPublicationRepository)
+        currentWorkoutViewer: CurrentWorkoutViewer,
+    ): GetPublishedWorkoutSnapshot = GetPublishedWorkoutSnapshotService(
+        workoutPublicationRepository,
+        currentWorkoutViewer,
+    )
 
     @Bean
     fun getScheduledWorkoutSnapshots(
         workoutPublicationRepository: WorkoutPublicationRepository,
-    ): GetScheduledWorkoutSnapshots = GetScheduledWorkoutSnapshotsService(workoutPublicationRepository)
+        currentWorkoutViewer: CurrentWorkoutViewer,
+    ): GetScheduledWorkoutSnapshots = GetScheduledWorkoutSnapshotsService(
+        workoutPublicationRepository,
+        currentWorkoutViewer,
+    )
 
     @Bean
     fun publishedWorkoutLookup(
@@ -242,6 +304,15 @@ class TenantContextConfiguration {
     @Bean
     fun currentTenantProvider(resolver: RequestTenantContextResolver): CurrentTenantProvider =
         CurrentTenantProvider { TenantId(resolver.currentCoach().boxId.value) }
+
+    @Bean
+    fun athleteExerciseSearch(
+        exerciseRepository: ExerciseRepository,
+        resolver: RequestTenantContextResolver,
+    ): ManageExercises = ManageExercisesService(
+        exerciseRepository,
+        CurrentTenantProvider { TenantId(resolver.currentAthlete().boxId.value) },
+    )
 
     @Bean
     fun currentCoachContextProvider(resolver: RequestTenantContextResolver): CurrentCoachContextProvider =

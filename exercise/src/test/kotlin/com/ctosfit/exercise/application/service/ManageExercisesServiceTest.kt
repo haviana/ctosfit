@@ -72,10 +72,16 @@ class ManageExercisesServiceTest {
         override fun findByTenantAndId(tenantId: TenantId, exerciseId: ExerciseId): Exercise? =
             exercises[tenantId to exerciseId]
 
-        override fun searchByTenant(tenantId: TenantId, query: String, includeArchived: Boolean): List<Exercise> =
+        override fun searchByTenant(
+            tenantId: TenantId,
+            query: String,
+            includeArchived: Boolean,
+            category: String?,
+        ): List<Exercise> =
             exercises.values.filter {
                 it.tenantId == tenantId &&
-                    it.name.value.contains(query, ignoreCase = true) &&
+                    (query.isBlank() || it.name.value.contains(query, ignoreCase = true)) &&
+                    (category.isNullOrBlank() || it.category.value.equals(category, ignoreCase = true)) &&
                     (includeArchived || it.archivedAt == null)
             }
     }

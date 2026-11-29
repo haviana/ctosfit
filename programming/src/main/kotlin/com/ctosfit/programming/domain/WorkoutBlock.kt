@@ -60,6 +60,9 @@ sealed interface WorkoutFormat {
             require(timeCapSeconds == null || timeCapSeconds > 0) { "Time cap must be greater than zero" }
         }
     }
+
+    /** Free-form coaching notes. A notes section can be published without movements. */
+    data object Notes : WorkoutFormat
 }
 
 enum class PartnerMode {
@@ -75,15 +78,21 @@ class WorkoutBlock(
     movements: List<MovementPrescription>,
     val instructions: String? = null,
     val partnerMode: PartnerMode? = null,
+    val timeCapSeconds: Int? = null,
+    val timeSlot: String? = null,
 ) {
     val movements: List<MovementPrescription> =
         Collections.unmodifiableList(movements.map(MovementPrescription::snapshotCopy))
 
     init {
         require(title.isNotBlank()) { "Workout block title must not be blank" }
-        require(this.movements.isNotEmpty()) { "A workout block must contain at least one movement" }
+        require(title.length <= 80) { "Workout section name must be 80 characters or fewer" }
+        require(timeCapSeconds == null || timeCapSeconds in 1..86_400) { "Time cap must be between 1 second and 24 hours" }
+        require(timeSlot == null || (timeSlot.isNotBlank() && timeSlot.length <= 40)) {
+            "Time slot must be 40 characters or fewer"
+        }
     }
 
     internal fun snapshotCopy(): WorkoutBlock =
-        WorkoutBlock(id, title, intent, format, movements, instructions, partnerMode)
+        WorkoutBlock(id, title, intent, format, movements, instructions, partnerMode, timeCapSeconds, timeSlot)
 }

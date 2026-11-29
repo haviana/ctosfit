@@ -33,6 +33,14 @@ value class ExerciseCategory(val value: String) {
     }
 }
 
+enum class DefaultMeasure {
+    REPS,
+    WEIGHT,
+    DISTANCE,
+    CALORIES,
+    TIME,
+}
+
 /** Stable exercise definition; archiving preserves its identity for historical references. */
 class Exercise private constructor(
     val id: ExerciseId,
@@ -43,6 +51,8 @@ class Exercise private constructor(
     val instructions: String?,
     val mediaReference: String?,
     val archivedAt: Instant?,
+    val defaultMeasure: DefaultMeasure?,
+    val seedKey: String?,
 ) {
     fun update(
         name: ExerciseName,
@@ -50,15 +60,21 @@ class Exercise private constructor(
         equipment: Set<String>,
         instructions: String?,
         mediaReference: String?,
+        defaultMeasure: DefaultMeasure? = this.defaultMeasure,
     ): Exercise {
         check(archivedAt == null) { "Archived exercises cannot be edited" }
         validateEquipment(equipment)
-        return Exercise(id, tenantId, name, category, equipment.toSet(), instructions, mediaReference, null)
+        return Exercise(
+            id, tenantId, name, category, equipment.toSet(), instructions, mediaReference, null, defaultMeasure, seedKey,
+        )
     }
 
     fun archive(at: Instant): Exercise =
-        if (archivedAt == null) Exercise(id, tenantId, name, category, equipment, instructions, mediaReference, at)
-        else this
+        if (archivedAt == null) {
+            Exercise(id, tenantId, name, category, equipment, instructions, mediaReference, at, defaultMeasure, seedKey)
+        } else {
+            this
+        }
 
     companion object {
         fun create(
@@ -69,9 +85,14 @@ class Exercise private constructor(
             equipment: Set<String> = emptySet(),
             instructions: String? = null,
             mediaReference: String? = null,
+            defaultMeasure: DefaultMeasure? = null,
+            seedKey: String? = null,
         ): Exercise {
             validateEquipment(equipment)
-            return Exercise(id, tenantId, name, category, equipment.toSet(), instructions, mediaReference, null)
+            require(seedKey == null || (seedKey.isNotBlank() && seedKey.length <= 80)) { "Seed key must be 80 characters or fewer" }
+            return Exercise(
+                id, tenantId, name, category, equipment.toSet(), instructions, mediaReference, null, defaultMeasure, seedKey,
+            )
         }
 
         private fun validateEquipment(equipment: Set<String>) {

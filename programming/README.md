@@ -37,7 +37,19 @@ The HTTP adapter exposes:
 - `GET /api/athletes/workouts?date=YYYY-MM-DD` to list that date's publications in
   the currently membership-verified box.
 - `GET /api/athletes/publications/{id}` to read a publication in the currently
-  membership-verified box context.
+  membership-verified box context. A private publication is returned only to an
+  assigned athlete. Box owners and coaches see every private publication through
+  `GET /api/coaches/schedule?date=`.
+- `GET /api/coaches/workouts/{id}` reloads a draft. `PUT /api/coaches/workouts/{id}/audience`
+  sets the draft to the whole box or to active athletes in that box. Publish copies
+  that audience onto the immutable snapshot.
+- `GET/POST/PUT/DELETE /api/coaches/day-layouts` stores named section outlines.
+  `POST /api/coaches/workouts` accepts `templateId` and copies the outline into the draft.
+- `GET /api/coaches/members` lists active athletes for the private-training picker.
+
+Section names are free text. A draft section may be empty. Publishing requires every
+section to have movements, instructions, or the notes format. See
+[ADR 0006](../docs/decisions/0006-workout-board-library-and-private-training.md).
 
 Requests describe workout content only; box, coach and athlete identifiers are
 resolved by application context and never accepted from request bodies.

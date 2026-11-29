@@ -38,7 +38,7 @@ class ExerciseControllerTest {
         val useCase = RecordingManageExercises()
         val controller = ExerciseController(useCase)
 
-        val response = controller.search(query = "squat", includeArchived = true)
+        val response = controller.search(query = "squat", includeArchived = true, category = null)
 
         assertEquals("squat", useCase.searchedQuery)
         assertEquals(true, useCase.includeArchived)
@@ -65,7 +65,7 @@ class ExerciseControllerTest {
 
         override fun archive(exerciseId: ExerciseId, at: Instant): Exercise = exercise
 
-        override fun search(query: String, includeArchived: Boolean): List<Exercise> {
+        override fun search(query: String, includeArchived: Boolean, category: String?): List<Exercise> {
             searchedQuery = query
             this.includeArchived = includeArchived
             return listOf(exercise)

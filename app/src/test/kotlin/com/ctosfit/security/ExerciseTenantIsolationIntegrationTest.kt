@@ -30,6 +30,8 @@ import org.springframework.web.context.WebApplicationContext
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -153,13 +155,16 @@ class ExerciseTenantIsolationIntegrationTest @Autowired constructor(
             .contentAsString
         val exerciseId = Regex(""""id":"([^"]+)"""").find(createResponse)!!.groupValues[1]
 
-        mockMvc.perform(
+        val otherBox = mockMvc.perform(
             get("/api/coaches/exercises")
                 .with(coach(USER_A))
                 .header(BOX_HEADER, BOX_B.toString()),
         )
             .andExpect(status().isOk)
-            .andExpect(content().json("[]"))
+            .andReturn()
+            .response
+            .contentAsString
+        assertFalse(otherBox.contains(exerciseId))
 
         mockMvc.perform(
             put("/api/coaches/exercises/{id}", exerciseId)
@@ -284,6 +289,130 @@ class ExerciseTenantIsolationIntegrationTest @Autowired constructor(
                 .header(BOX_HEADER, BOX_B.toString()),
         ).andExpect(status().isOk).andReturn().response.contentAsString
         assertEquals("[]", otherBoxResults)
+    }
+
+    @Test
+    fun `library copies are per box and athletes cannot change them`() {
+        val library = mockMvc.perform(
+            get("/api/athletes/exercises").param("category", "Barbell")
+                .with(athlete(USER_ATHLETE)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        assertContains(library, "\"name\":\"Thruster\"")
+        assertContains(library, "\"defaultMeasure\":\"WEIGHT\"")
+        val thrusterId = Regex(""""id":"([^"]+)","name":"Thruster"""").find(library)!!.groupValues[1]
+        val seededInA = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM exercises WHERE box_id = ? AND seed_key IS NOT NULL",
+            Int::class.java,
+            BOX_A,
+        )
+        val seededInB = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM exercises WHERE box_id = ? AND seed_key IS NOT NULL",
+            Int::class.java,
+            BOX_B,
+        )
+        assertTrue(seededInA != null && seededInA >= 70)
+        assertEquals(0, seededInB)
+
+        mockMvc.perform(
+            post("/api/coaches/exercises/{id}/archive", thrusterId)
+                .with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+        val afterArchive = mockMvc.perform(
+            get("/api/coaches/exercises").param("query", "Thruster")
+                .with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        assertFalse(afterArchive.contains("\"name\":\"Thruster\""))
+        val seededAfter = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM exercises WHERE box_id = ? AND seed_key IS NOT NULL",
+            Int::class.java,
+            BOX_A,
+        )
+        assertEquals(seededInA, seededAfter)
+
+        mockMvc.perform(
+            post("/api/coaches/exercises").with(athlete(USER_ATHLETE)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"name":"Secret move","category":"Other"}"""),
+        ).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `private training is hidden from athletes who were not assigned`() {
+        val library = mockMvc.perform(
+            get("/api/coaches/exercises").param("query", "Thruster")
+                .with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        val exerciseId = Regex(""""id":"([^"]+)","name":"Thruster"""").find(library)!!.groupValues[1]
+        val draft = mockMvc.perform(
+            post("/api/coaches/workouts").with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """{"title":"Private","blocks":[{"title":"Strength","intent":"ACCESSORY","movements":[{"exerciseId":"$exerciseId","movementName":"Thruster","variants":{"RX":[{"kind":"REPETITIONS","value":"5"}],"SCALED":[{"kind":"REPETITIONS","value":"5"}],"BEGINNER":[{"kind":"REPETITIONS","value":"5"}]}}]}]}""",
+                ),
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        val workoutId = extractId(draft)
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}/audience", workoutId)
+                .with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"visibility":"PRIVATE","athleteIds":["$USER_ATHLETE"]}"""),
+        ).andExpect(status().isOk)
+        val publicationId = extractId(
+            mockMvc.perform(
+                post("/api/coaches/workouts/{id}/publish", workoutId)
+                    .with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"scheduledFor":"2026-12-01"}"""),
+            ).andExpect(status().isOk).andReturn().response.contentAsString,
+        )
+
+        val assigned = mockMvc.perform(
+            get("/api/athletes/workouts").param("date", "2026-12-01")
+                .with(athlete(USER_ATHLETE)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        assertContains(assigned, publicationId)
+        assertFalse(assigned.contains(USER_ATHLETE))
+
+        insertMembership("other-athlete", BOX_A, "ATHLETE")
+        mockMvc.perform(
+            get("/api/athletes/workouts").param("date", "2026-12-01")
+                .with(athlete("other-athlete")).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andExpect(content().json("[]"))
+        mockMvc.perform(
+            get("/api/athletes/publications/{id}", publicationId)
+                .with(athlete("other-athlete")).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isNotFound)
+        mockMvc.perform(
+            post("/api/athletes/results").with(athlete("other-athlete")).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """{"publicationId":"$publicationId","metricId":"$exerciseId","prescriptionId":"RX","score":{"type":"TIME","elapsedSeconds":180,"timeOutcome":"COMPLETED"}}""",
+                ),
+        ).andExpect(status().isNotFound)
+
+        val coachView = mockMvc.perform(
+            get("/api/coaches/schedule").param("date", "2026-12-01")
+                .with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        assertContains(coachView, publicationId)
+        assertContains(coachView, USER_ATHLETE)
+
+        val layout = mockMvc.perform(
+            post("/api/coaches/day-layouts").with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"name":"Standard","sections":[{"name":"Warm-up","format":{"kind":"NOTES"},"timeSlot":"06:00"}]}"""),
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        val layoutId = extractId(layout)
+        val fromTemplate = mockMvc.perform(
+            post("/api/coaches/workouts").with(coach(USER_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"From template","templateId":"$layoutId"}"""),
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        assertContains(fromTemplate, "Warm-up")
+        assertContains(fromTemplate, "NOTES")
+        mockMvc.perform(
+            get("/api/coaches/day-layouts").with(athlete(USER_ATHLETE)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isForbidden)
     }
 
     private fun extractId(json: String): String = Regex(""""id":"([^"]+)"""").find(json)!!.groupValues[1]

@@ -1,11 +1,15 @@
 package com.ctosfit.programming.adapter.`in`.http
 
+import com.ctosfit.programming.application.port.`in`.AssignWorkoutAudience
 import com.ctosfit.programming.application.port.`in`.CreateWorkoutDraft
 import com.ctosfit.programming.application.port.`in`.EditWorkoutDraft
 import com.ctosfit.programming.application.port.`in`.GetPublishedWorkoutSnapshot
 import com.ctosfit.programming.application.port.`in`.GetScheduledWorkoutSnapshots
+import com.ctosfit.programming.application.port.`in`.GetWorkoutDraft
+import com.ctosfit.programming.application.port.`in`.ManageDayLayouts
 import com.ctosfit.programming.application.port.`in`.PublishWorkout
 import com.ctosfit.programming.application.port.out.CurrentBoxContextProvider
+import com.ctosfit.programming.application.port.out.CurrentCoachContextProvider
 import com.ctosfit.programming.application.service.WorkoutDraftNotFoundException
 import com.ctosfit.programming.domain.BlockIntent
 import com.ctosfit.programming.domain.ExerciseId
@@ -19,8 +23,11 @@ import com.ctosfit.programming.domain.WorkoutBlock
 import com.ctosfit.programming.domain.WorkoutBlockId
 import com.ctosfit.programming.domain.WorkoutDraft
 import com.ctosfit.programming.domain.WorkoutFormat
+import com.ctosfit.programming.domain.DayLayoutId
+import com.ctosfit.programming.domain.WorkoutAudience
 import com.ctosfit.programming.domain.WorkoutId
 import com.ctosfit.programming.domain.WorkoutPublication
+import com.ctosfit.programming.domain.WorkoutVisibility
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -42,6 +49,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 data class CreateWorkoutRequest(
     val title: String,
     val blocks: List<WorkoutBlockRequest> = emptyList(),
+    val templateId: String? = null,
+)
+
+data class WorkoutAudienceRequest(
+    val visibility: String,
+    val athleteIds: List<String> = emptyList(),
 )
 
 data class RenameWorkoutRequest(val title: String)
@@ -59,9 +72,11 @@ data class WorkoutBlockRequest(
     val title: String,
     val intent: String,
     val format: WorkoutFormatRequest? = null,
-    val movements: List<MovementRequest>,
+    val movements: List<MovementRequest> = emptyList(),
     val instructions: String? = null,
     val partnerMode: String? = null,
+    val timeCapSeconds: Int? = null,
+    val timeSlot: String? = null,
 )
 
 data class WorkoutFormatRequest(
@@ -95,6 +110,7 @@ data class WorkoutFormatRequest(
         "ROUNDS_AND_REPS" -> WorkoutFormat.RoundsAndReps(rounds)
         "SETS_AND_REPS" -> WorkoutFormat.SetsAndReps(requireField(sets, "sets"), restSeconds)
         "CHIPPER" -> WorkoutFormat.Chipper(timeCapSeconds)
+        "NOTES" -> WorkoutFormat.Notes
         else -> throw IllegalArgumentException("Unsupported workout format: $kind")
     }
 
@@ -144,6 +160,8 @@ data class WorkoutBlockResponse(
     val movements: List<MovementResponse>,
     val instructions: String?,
     val partnerMode: String? = null,
+    val timeCapSeconds: Int? = null,
+    val timeSlot: String? = null,
 )
 
 data class MovementResponse(
@@ -159,6 +177,8 @@ data class WorkoutDraftResponse(
     val title: String,
     val version: Int,
     val blocks: List<WorkoutBlockResponse>,
+    val visibility: String = "BOX",
+    val assignedAthleteIds: List<String> = emptyList(),
 )
 
 data class WorkoutPublicationResponse(
@@ -170,6 +190,8 @@ data class WorkoutPublicationResponse(
     val publishedAt: Instant,
     val publishedBy: String,
     val blocks: List<WorkoutBlockResponse>,
+    val visibility: String = "BOX",
+    val assignedAthleteIds: List<String> = emptyList(),
 ) {
     companion object {
         fun from(publication: WorkoutPublication) = WorkoutPublicationResponse(
@@ -181,6 +203,8 @@ data class WorkoutPublicationResponse(
             publishedAt = publication.publishedAt,
             publishedBy = publication.publishedBy.value,
             blocks = publication.blocks.map(WorkoutBlock::toResponse),
+            visibility = publication.visibility.name,
+            assignedAthleteIds = publication.assignedAthleteIds.sorted(),
         )
     }
 }
@@ -189,15 +213,56 @@ data class WorkoutPublicationResponse(
 class WorkoutController(
     private val createWorkoutDraft: CreateWorkoutDraft,
     private val editWorkoutDraft: EditWorkoutDraft,
+    private val getWorkoutDraft: GetWorkoutDraft,
+    private val assignWorkoutAudience: AssignWorkoutAudience,
+    private val manageDayLayouts: ManageDayLayouts,
     private val publishWorkout: PublishWorkout,
     private val getPublishedWorkoutSnapshot: GetPublishedWorkoutSnapshot,
     private val getScheduledWorkoutSnapshots: GetScheduledWorkoutSnapshots,
     private val currentBoxContextProvider: CurrentBoxContextProvider,
+    private val currentCoachContextProvider: CurrentCoachContextProvider,
 ) {
     @PostMapping("/api/coaches/workouts")
     fun create(@RequestBody request: CreateWorkoutRequest): ResponseEntity<WorkoutDraftResponse> {
-        val draft = createWorkoutDraft.create(request.title, request.blocks.map { it.toDomain() })
+        val blocks = request.templateId?.let { templateId ->
+            manageDayLayouts.get(DayLayoutId(templateId)).sections.map { section ->
+                WorkoutBlock(
+                    id = WorkoutBlockId(UUID.randomUUID().toString()),
+                    title = section.name,
+                    intent = BlockIntent.ACCESSORY,
+                    format = section.format,
+                    movements = emptyList(),
+                    timeCapSeconds = section.timeCapSeconds,
+                    timeSlot = section.timeSlot,
+                )
+            }
+        } ?: request.blocks.map { it.toDomain() }
+        val draft = createWorkoutDraft.create(request.title, blocks)
         return ResponseEntity.status(HttpStatus.CREATED).body(draft.toResponse())
+    }
+
+    @GetMapping("/api/coaches/workouts/{workoutId}")
+    fun getDraft(@PathVariable workoutId: String): WorkoutDraftResponse =
+        getWorkoutDraft.get(WorkoutId(workoutId)).toResponse()
+
+    @PutMapping("/api/coaches/workouts/{workoutId}/audience")
+    fun assignAudience(
+        @PathVariable workoutId: String,
+        @RequestBody request: WorkoutAudienceRequest,
+    ): WorkoutDraftResponse {
+        val visibility = enumValue<WorkoutVisibility>(request.visibility)
+        val audience = if (visibility == WorkoutVisibility.BOX) {
+            WorkoutAudience.box()
+        } else {
+            WorkoutAudience(visibility, request.athleteIds.toSet())
+        }
+        return assignWorkoutAudience.assign(WorkoutId(workoutId), audience).toResponse()
+    }
+
+    @GetMapping("/api/coaches/schedule")
+    fun getCoachSchedule(@RequestParam("date") date: LocalDate): List<WorkoutPublicationResponse> {
+        val boxId = currentCoachContextProvider.currentCoachContext().boxId
+        return getScheduledWorkoutSnapshots.get(boxId, date).map(WorkoutPublicationResponse::from)
     }
 
     @PutMapping("/api/coaches/workouts/{workoutId}/title")
@@ -294,6 +359,8 @@ private fun WorkoutBlockRequest.toDomain(id: WorkoutBlockId = WorkoutBlockId(UUI
         movements = movements.map(MovementRequest::toDomain),
         instructions = instructions,
         partnerMode = partnerMode?.let { enumValue<PartnerMode>(it) },
+        timeCapSeconds = timeCapSeconds,
+        timeSlot = timeSlot,
     )
 
 private fun WorkoutDraft.toResponse() = WorkoutDraftResponse(
@@ -301,6 +368,8 @@ private fun WorkoutDraft.toResponse() = WorkoutDraftResponse(
     title = title,
     version = version,
     blocks = blocks.map(WorkoutBlock::toResponse),
+    visibility = visibility.name,
+    assignedAthleteIds = assignedAthleteIds.sorted(),
 )
 
 private fun WorkoutBlock.toResponse() = WorkoutBlockResponse(
@@ -318,9 +387,11 @@ private fun WorkoutBlock.toResponse() = WorkoutBlockResponse(
     },
     instructions = instructions,
     partnerMode = partnerMode?.name,
+    timeCapSeconds = timeCapSeconds,
+    timeSlot = timeSlot,
 )
 
-private fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
+internal fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
     is WorkoutFormat.Amrap -> WorkoutFormatRequest("AMRAP", durationSeconds = durationSeconds)
     is WorkoutFormat.Emom -> WorkoutFormatRequest(
         "EMOM", intervalSeconds = intervalSeconds, intervalCount = intervalCount,
@@ -335,6 +406,7 @@ private fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
     is WorkoutFormat.RoundsAndReps -> WorkoutFormatRequest("ROUNDS_AND_REPS", rounds = rounds)
     is WorkoutFormat.SetsAndReps -> WorkoutFormatRequest("SETS_AND_REPS", restSeconds = restSeconds, sets = sets)
     is WorkoutFormat.Chipper -> WorkoutFormatRequest("CHIPPER", timeCapSeconds = timeCapSeconds)
+    WorkoutFormat.Notes -> WorkoutFormatRequest("NOTES")
 }
 
 private fun MovementTarget.toResponse(): MovementTargetResponse = when (this) {

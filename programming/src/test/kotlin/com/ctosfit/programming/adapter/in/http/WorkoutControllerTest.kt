@@ -104,6 +104,19 @@ class WorkoutControllerTest {
             override fun moveBlock(workoutId: WorkoutId, blockId: WorkoutBlockId, position: Int): WorkoutDraft = draft
             override fun removeBlock(workoutId: WorkoutId, blockId: WorkoutBlockId): WorkoutDraft = draft
         },
+        getWorkoutDraft = com.ctosfit.programming.application.port.`in`.GetWorkoutDraft { workoutId ->
+            WorkoutDraft(workoutId, boxId, "Friday WOD", listOf(block("block-1")))
+        },
+        assignWorkoutAudience = com.ctosfit.programming.application.port.`in`.AssignWorkoutAudience { _, _ ->
+            WorkoutDraft(WorkoutId("workout-1"), boxId, "Friday WOD", listOf(block("block-1")))
+        },
+        manageDayLayouts = object : com.ctosfit.programming.application.port.`in`.ManageDayLayouts {
+            override fun list() = emptyList<com.ctosfit.programming.domain.DayLayoutTemplate>()
+            override fun get(id: com.ctosfit.programming.domain.DayLayoutId) = error("unused")
+            override fun create(name: String, sections: List<com.ctosfit.programming.domain.DayLayoutSection>) = error("unused")
+            override fun update(id: com.ctosfit.programming.domain.DayLayoutId, name: String, sections: List<com.ctosfit.programming.domain.DayLayoutSection>) = error("unused")
+            override fun delete(id: com.ctosfit.programming.domain.DayLayoutId) = error("unused")
+        },
         publishWorkout = PublishWorkout { _, _ -> publication },
         getPublishedWorkoutSnapshot = GetPublishedWorkoutSnapshot { requestedBoxId, requestedPublicationId ->
             lastReadBoxId = requestedBoxId
@@ -118,6 +131,9 @@ class WorkoutControllerTest {
             if (requestedBoxId == boxId && date == publication.scheduledFor) listOf(publication) else emptyList()
         },
         currentBoxContextProvider = CurrentBoxContextProvider { boxId },
+        currentCoachContextProvider = com.ctosfit.programming.application.port.out.CurrentCoachContextProvider {
+            com.ctosfit.programming.application.port.out.CoachContext(boxId, com.ctosfit.programming.domain.CoachId("coach-1"))
+        },
     )
 
     private fun block(id: String) = WorkoutBlock(

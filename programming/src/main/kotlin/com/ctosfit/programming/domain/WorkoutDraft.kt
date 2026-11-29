@@ -12,7 +12,13 @@ class WorkoutDraft internal constructor(
     title: String,
     initialBlocks: List<WorkoutBlock> = emptyList(),
     initialVersion: Int = 1,
+    val visibility: WorkoutVisibility = WorkoutVisibility.BOX,
+    assignedAthleteIds: Set<String> = emptySet(),
 ) {
+    val assignedAthleteIds: Set<String> = assignedAthleteIds.toSet()
+
+    internal fun withAudience(athleteIds: Set<String>): WorkoutDraft =
+        WorkoutDraft(id, boxId, title, blocks, version, visibility, athleteIds)
     private val mutableBlocks = initialBlocks.map(WorkoutBlock::snapshotCopy).toMutableList()
 
     var title: String = title
@@ -80,8 +86,16 @@ class WorkoutDraft internal constructor(
         scheduledFor: LocalDate,
         publishedAt: Instant,
         publishedBy: CoachId,
+        visibility: WorkoutVisibility = WorkoutVisibility.BOX,
+        assignedAthleteIds: Set<String> = emptySet(),
     ): WorkoutPublication {
-        check(mutableBlocks.isNotEmpty()) { "A workout must contain at least one block before publication" }
+        check(mutableBlocks.isNotEmpty()) { "A workout must contain at least one section before publication" }
+        mutableBlocks.forEach { block ->
+            val publishable = block.movements.isNotEmpty() ||
+                !block.instructions.isNullOrBlank() ||
+                block.format is WorkoutFormat.Notes
+            check(publishable) { "Each section needs movements, instructions, or notes before publication" }
+        }
         return WorkoutPublication(
             id = publicationId,
             workoutId = id,
@@ -92,6 +106,8 @@ class WorkoutDraft internal constructor(
             publishedAt = publishedAt,
             publishedBy = publishedBy,
             blocks = mutableBlocks,
+            visibility = visibility,
+            assignedAthleteIds = assignedAthleteIds,
         )
     }
 

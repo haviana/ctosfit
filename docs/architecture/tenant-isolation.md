@@ -40,7 +40,7 @@ PostgreSQL foreign keys repeat the same box id (`exercises`, `workout_drafts`, `
 
 Two Testcontainers suites talk to PostgreSQL 17 and the Flyway schema. Docker is required; the suites are not disabled when Docker is absent, so a missing daemon fails the build.
 
-- `ExerciseTenantIsolationIntegrationTest` covers box onboarding, owner-only membership changes, the last-owner rule, exercise list and update isolation, and the coach-publish / athlete-result path.
+- `ExerciseTenantIsolationIntegrationTest` covers box onboarding, owner-only membership changes, the last-owner rule, exercise list and update isolation, the coach-publish / athlete-result path, per-box movement-library copies, and private-training visibility.
 - `PostgreSqlTenantIsolationTest` is the cross-tenant denial suite. For reads, writes, lists, nested blocks, and guessed ids it uses a caller who is an **active member of both boxes**, so success in the caller's other box cannot be mistaken for a missing membership. Separate cases cover owner, coach, and athlete boundaries, token claims that disagree with the membership role, inactive memberships, and access that remains in a second box where the same user is still active.
 
 Both classes carry the JUnit tag `tenant-isolation`.
@@ -49,7 +49,7 @@ Both classes carry the JUnit tag `tenant-isolation`.
 ./gradlew :app:test -PincludeTags=tenant-isolation
 ```
 
-`./gradlew test` and `./gradlew check` run the suites as part of the full test task. CI checks that Docker is available, runs the build, and fails unless the JUnit reports match exactly: 28 tests in `PostgreSqlTenantIsolationTest` and 5 tests in `ExerciseTenantIsolationIntegrationTest`, with no failures, errors, or skips. Adding or removing a case requires the same change in `scripts/require-tenant-isolation-results.sh`. See [quality and CI](../development/quality-and-ci.md).
+`./gradlew test` and `./gradlew check` run the suites as part of the full test task. CI checks that Docker is available, runs the build, and fails unless the JUnit reports match exactly: 28 tests in `PostgreSqlTenantIsolationTest` and 7 tests in `ExerciseTenantIsolationIntegrationTest`, with no failures, errors, or skips. Adding or removing a case requires the same change in `scripts/require-tenant-isolation-results.sh`. See [quality and CI](../development/quality-and-ci.md).
 
 ## Residual risk
 

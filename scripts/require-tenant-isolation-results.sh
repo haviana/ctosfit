@@ -15,10 +15,11 @@ results = Path(sys.argv[1])
 # memberships, inactive memberships, athlete-token versus owner/coach membership,
 # selected-box header, format/publication round-trip, and roleBoundaries() invocations.
 # ExerciseTenantIsolationIntegrationTest: box onboarding, owner retention, repository
-# owner/reactivation, exercise isolation, publication and result path.
+# owner/reactivation, exercise isolation, publication and result path, per-box library
+# copies, and private-training visibility.
 required = {
     "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 28,
-    "TEST-com.ctosfit.security.ExerciseTenantIsolationIntegrationTest.xml": 5,
+    "TEST-com.ctosfit.security.ExerciseTenantIsolationIntegrationTest.xml": 7,
 }
 total = 0
 for name, expected in required.items():
