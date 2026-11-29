@@ -62,6 +62,11 @@ sealed interface WorkoutFormat {
     }
 }
 
+enum class PartnerMode {
+    SHARED_WORK,
+    SYNCHRONIZED,
+}
+
 class WorkoutBlock(
     val id: WorkoutBlockId,
     val title: String,
@@ -69,6 +74,7 @@ class WorkoutBlock(
     val format: WorkoutFormat?,
     movements: List<MovementPrescription>,
     val instructions: String? = null,
+    val partnerMode: PartnerMode? = null,
 ) {
     val movements: List<MovementPrescription> =
         Collections.unmodifiableList(movements.map(MovementPrescription::snapshotCopy))
@@ -79,5 +85,5 @@ class WorkoutBlock(
     }
 
     internal fun snapshotCopy(): WorkoutBlock =
-        WorkoutBlock(id, title, intent, format, movements, instructions)
+        WorkoutBlock(id, title, intent, format, movements, instructions, partnerMode)
 }

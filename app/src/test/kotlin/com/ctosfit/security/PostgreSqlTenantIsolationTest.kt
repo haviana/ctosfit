@@ -489,6 +489,143 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
             .andExpect(status().`is`(expectedStatus))
     }
 
+    @Test
+    fun `workout formats and partner mode round trip without changing published prescriptions`() {
+        val first = createExercise(COACH_BOTH, BOX_A, "Thruster")
+        val second = createExercise(COACH_BOTH, BOX_A, "Row")
+        val formats = listOf(
+            "AMRAP" to mapOf("durationSeconds" to 720),
+            "EMOM" to mapOf("intervalSeconds" to 60, "intervalCount" to 10),
+            "FOR_TIME" to mapOf("timeCapSeconds" to 600),
+            "TABATA" to mapOf("workSeconds" to 20, "restSeconds" to 10, "rounds" to 8),
+            "INTERVALS" to mapOf("rounds" to 5, "workSeconds" to 180, "restSeconds" to 60),
+            "ROUNDS_AND_REPS" to mapOf("rounds" to 5),
+            "SETS_AND_REPS" to mapOf("sets" to 5, "restSeconds" to 120),
+            "CHIPPER" to mapOf("timeCapSeconds" to 900),
+        )
+        fun block(kind: String, fields: Map<String, Int>, partner: String? = null): String {
+            val parameters = fields.entries.joinToString("") { (name, value) -> ""","$name":$value""" }
+            val partnerField = partner?.let { ""","partnerMode":"$it"""" }.orEmpty()
+            return """{"title":"$kind","intent":"CONDITIONING","format":{"kind":"$kind"$parameters},"movements":[${movement(first)},${movement(second)}]$partnerField}"""
+        }
+
+        val blocks = formats.joinToString(",") { (kind, fields) ->
+            block(kind, fields, "SHARED_WORK".takeIf { kind == "AMRAP" })
+        }
+        val draft = mockMvc.perform(
+            post("/api/coaches/workouts")
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Format matrix","blocks":[$blocks]}"""),
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        val draftId = extractId(draft)
+        val blockId = extractBlockId(draft)
+
+        fun publishFormatVersion(date: String): String {
+            val response = mockMvc.perform(
+                post("/api/coaches/workouts/{id}/publish", draftId)
+                    .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"scheduledFor":"$date"}"""),
+            ).andExpect(status().isOk).andReturn().response.contentAsString
+            return extractId(response)
+        }
+        val publicationId = publishFormatVersion("2026-11-24")
+        val resultId = submitResult(ATHLETE_BOTH, BOX_A, publicationId, first)
+
+        fun replacePartner(mode: String?) = mockMvc.perform(
+            put("/api/coaches/workouts/{id}/blocks/{blockId}", draftId, blockId)
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(block(formats.first().first, formats.first().second, mode)),
+        )
+        replacePartner("INVALID").andExpect(status().isBadRequest)
+        replacePartner("SYNCHRONIZED").andExpect(status().isOk)
+            .andExpect(jsonPath("$.blocks[0].partnerMode").value("SYNCHRONIZED"))
+        val synchronizedId = publishFormatVersion("2026-11-25")
+        replacePartner(null).andExpect(status().isOk)
+        val individualId = publishFormatVersion("2026-11-26")
+
+        fun schedule(date: String) = mockMvc.perform(
+            get("/api/athletes/workouts").param("date", date)
+                .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+        schedule("2026-11-25").andExpect(jsonPath("$[0].id").value(synchronizedId))
+            .andExpect(jsonPath("$[0].blocks[0].partnerMode").value("SYNCHRONIZED"))
+        schedule("2026-11-26").andExpect(jsonPath("$[0].id").value(individualId))
+            .andExpect(jsonPath("$[0].blocks[0].partnerMode").doesNotExist())
+
+        mockMvc.perform(
+            get("/api/athletes/results")
+                .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].id").value(resultId))
+            .andExpect(jsonPath("$[0].publicationId").value(publicationId))
+
+        val saved = mockMvc.perform(
+            get("/api/athletes/publications/{id}", publicationId)
+                .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+        formats.forEachIndexed { index, (kind, fields) ->
+            saved.andExpect(jsonPath("$.blocks[$index].format.kind").value(kind))
+            fields.forEach { (field, value) ->
+                saved.andExpect(jsonPath("$.blocks[$index].format.$field").value(value))
+            }
+        }
+        saved.andExpect(jsonPath("$.blocks[0].partnerMode").value("SHARED_WORK"))
+            .andExpect(jsonPath("$.blocks[1].partnerMode").doesNotExist())
+            .andExpect(jsonPath("$.blocks[7].movements[0].exerciseId").value(first))
+            .andExpect(jsonPath("$.blocks[7].movements[1].exerciseId").value(second))
+            .andExpect(jsonPath("$.blocks[7].movements[0].variants.RX[0].value").value("21"))
+
+        val legacyShape = jdbcTemplate.queryForObject(
+            "SELECT NOT jsonb_exists(content_json -> 'blocks' -> 1, 'partnerMode') FROM workout_publications WHERE id = ?",
+            Boolean::class.java,
+            UUID.fromString(publicationId),
+        )
+        assertEquals(true, legacyShape)
+    }
+
+    @Test
+    fun `legacy individual draft keeps identical JSON on a same-version save`() {
+        val exerciseId = createExercise(COACH_BOTH, BOX_A, "Legacy thruster")
+        val draftId = UUID.randomUUID()
+        val blockId = UUID.randomUUID()
+        val legacyContent = """
+            {
+              "schemaVersion":1,"title":"Legacy draft","version":3,
+              "blocks":[{
+                "id":"$blockId","title":"Metcon","intent":"CONDITIONING","format":null,"instructions":null,
+                "movements":[{
+                  "exerciseId":"$exerciseId","movementName":"Thruster",
+                  "variants":{"RX":[{"kind":"REPETITIONS","value":"21","unit":null}]}
+                }]
+              }]
+            }
+        """.trimIndent()
+        jdbcTemplate.update(
+            "INSERT INTO workout_drafts (id, box_id, title, version, content_json) VALUES (?, ?, ?, ?, CAST(? AS jsonb))",
+            draftId, BOX_A, "Legacy draft", 3, legacyContent,
+        )
+
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}/title", draftId)
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Legacy draft"}"""),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(3))
+            .andExpect(jsonPath("$.blocks[0].partnerMode").doesNotExist())
+
+        val unchanged = jdbcTemplate.queryForObject(
+            "SELECT content_json = CAST(? AS jsonb) FROM workout_drafts WHERE id = ?",
+            Boolean::class.java,
+            legacyContent,
+            draftId,
+        )
+        assertEquals(true, unchanged)
+    }
+
     private fun createExercise(userId: String, boxId: UUID, name: String): String {
         val body = mockMvc.perform(
             post("/api/coaches/exercises")

@@ -500,6 +500,10 @@ components:
         format: { $ref: '#/components/schemas/WorkoutFormat' }
         movements: { type: array, items: { $ref: '#/components/schemas/Movement' } }
         instructions: { type: [string, 'null'] }
+        partnerMode:
+          type: [string, 'null']
+          enum: [SHARED_WORK, SYNCHRONIZED, null]
+          description: Two athletes split the prescribed work or perform it together in sync. Omit for individual work.
     WorkoutFormat:
       type: object
       required: [kind]

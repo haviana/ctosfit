@@ -12,6 +12,7 @@ import com.ctosfit.programming.domain.ExerciseId
 import com.ctosfit.programming.domain.MovementPrescription
 import com.ctosfit.programming.domain.MovementTarget
 import com.ctosfit.programming.domain.MovementUnit
+import com.ctosfit.programming.domain.PartnerMode
 import com.ctosfit.programming.domain.PrescriptionVariant
 import com.ctosfit.programming.domain.PublicationId
 import com.ctosfit.programming.domain.WorkoutBlock
@@ -60,6 +61,7 @@ data class WorkoutBlockRequest(
     val format: WorkoutFormatRequest? = null,
     val movements: List<MovementRequest>,
     val instructions: String? = null,
+    val partnerMode: String? = null,
 )
 
 data class WorkoutFormatRequest(
@@ -141,6 +143,7 @@ data class WorkoutBlockResponse(
     val format: WorkoutFormatRequest?,
     val movements: List<MovementResponse>,
     val instructions: String?,
+    val partnerMode: String? = null,
 )
 
 data class MovementResponse(
@@ -290,6 +293,7 @@ private fun WorkoutBlockRequest.toDomain(id: WorkoutBlockId = WorkoutBlockId(UUI
         format = format?.toDomain(),
         movements = movements.map(MovementRequest::toDomain),
         instructions = instructions,
+        partnerMode = partnerMode?.let { enumValue<PartnerMode>(it) },
     )
 
 private fun WorkoutDraft.toResponse() = WorkoutDraftResponse(
@@ -313,6 +317,7 @@ private fun WorkoutBlock.toResponse() = WorkoutBlockResponse(
         )
     },
     instructions = instructions,
+    partnerMode = partnerMode?.name,
 )
 
 private fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
