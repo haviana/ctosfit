@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import AppShell from "./AppShell";
+import AppShell, { type ShellView } from "./AppShell";
 import AuthenticatedWorkspace from "./AuthenticatedWorkspace";
 import InviteAccept from "./InviteAccept";
 import { isSignInCallback, readOidcConfig, readSignInReturnPath } from "./oidc";
@@ -287,6 +287,14 @@ function readRoute() {
   return resolveRouteForRender(window.location.pathname, callback, callback ? readSignInReturnPath() : "/");
 }
 
+function RoleWorkspace({ role }: { role: "coach" | "athlete" }) {
+  const [view, setView] = useState<ShellView>(role === "coach" ? "program" : "today");
+  const titles: Record<ShellView, string> = { today: "Today", program: "Program", library: "Library", account: "Account" };
+  return <AppShell role={role} title={titles[view]} view={view} onView={setView}>
+    <AuthenticatedWorkspace key={role} view={view} initialRole={role === "coach" ? "COACH" : "ATHLETE"} lockRole />
+  </AppShell>;
+}
+
 export default function App() {
   const [routeForRender, setRoute] = useState(readRoute);
   useEffect(() => {
@@ -312,10 +320,7 @@ export default function App() {
   }
 
   if (routeForRender === "coach" || routeForRender === "athlete") {
-    const role = routeForRender === "coach" ? "COACH" : "ATHLETE";
-    return <AppShell role={routeForRender} title={routeForRender === "coach" ? "Programming" : "Today"}>
-      <AuthenticatedWorkspace key={role} initialRole={role} lockRole />
-    </AppShell>;
+    return <RoleWorkspace role={routeForRender} />;
   }
 
   if (routeForRender === "invite") return <InviteAccept />;
