@@ -23,7 +23,9 @@ The `local` profile loads `app/src/main/resources/application-local.properties` 
 The app connects to the local PostgreSQL instance and applies versioned Flyway migrations on startup. The local profile uses the URL and credentials in `application-local.properties`. Outside that profile, `CTOSFIT_DATABASE_URL` may be `jdbc:postgresql://host:port/database` or a `postgresql://user:password@host:port/database` connection string. Credentials embedded in the connection string are used only when `CTOSFIT_DATABASE_USERNAME` and `CTOSFIT_DATABASE_PASSWORD` are unset and `spring.datasource.url` is taken from `CTOSFIT_DATABASE_URL`. Set `CTOSFIT_WEB_ALLOWED_ORIGINS` as needed. Origins are comma-separated; the default allows Vite at
 `http://localhost:5173`. The credentials in `docker-compose.yml` are for local development only.
 
-Configure `CTOSFIT_SECURITY_ISSUER_URI`, `CTOSFIT_SECURITY_JWK_SET_URI`, and `CTOSFIT_SECURITY_AUDIENCE` for the OIDC provider. The API defaults to the audience `ctosfit-api`; tokens from the configured issuer must include that audience. Roles are resolved from active box memberships on each request, so the provider does not need a global application-role claim.
+Local sign-in is the default. The `local` profile sets a development-only `CTOSFIT_AUTH_JWT_SECRET` in `application-local.properties`. Do not reuse that value anywhere else. To create the first box owner, set `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL` and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters) before the first boot of an empty database. Further accounts come from invites. See [authentication](../architecture/authentication.md).
+
+OIDC mode is `CTOSFIT_AUTH_MODE=oidc` plus `CTOSFIT_SECURITY_ISSUER_URI`, `CTOSFIT_SECURITY_JWK_SET_URI`, and `CTOSFIT_SECURITY_AUDIENCE`. The audience is required in that mode; an empty audience rejects every token. Local tokens use audience `ctosfit-api` and issuer `ctosfit-local`. Roles on the token select the route group. Tenant-owned data still requires an active box membership.
 
 Health endpoint: http://localhost:8080/actuator/health
 

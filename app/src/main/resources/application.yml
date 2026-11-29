@@ -10,6 +10,15 @@ spring:
 ctosfit:
   web:
     allowed-origins: ${CTOSFIT_WEB_ALLOWED_ORIGINS:http://localhost:5173}
+    public-url: ${CTOSFIT_WEB_PUBLIC_URL:}
+  auth:
+    mode: ${CTOSFIT_AUTH_MODE:local}
+    jwt-secret: ${CTOSFIT_AUTH_JWT_SECRET:}
+    token-ttl-seconds: ${CTOSFIT_AUTH_TOKEN_TTL_SECONDS:900}
+  bootstrap:
+    admin:
+      email: ${CTOSFIT_BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD:}
   security:
     issuer-uri: ${CTOSFIT_SECURITY_ISSUER_URI:}
     jwk-set-uri: ${CTOSFIT_SECURITY_JWK_SET_URI:}

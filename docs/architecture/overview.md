@@ -8,7 +8,7 @@ Start with a **modular monolith**. The product is early, the team is small and d
 - Frontend: React, TypeScript, Tailwind CSS and shadcn/ui.
 - Database: PostgreSQL.
 - Media: S3-compatible object storage.
-- Authentication: OIDC/OAuth2 integration with Spring Security.
+- Authentication: local accounts or OIDC, selected by configuration. See [authentication](authentication.md).
 - API: REST/OpenAPI.
 - Local development: Docker Compose.
 - CI: GitHub Actions.
