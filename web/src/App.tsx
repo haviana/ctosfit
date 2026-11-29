@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import AppShell from "./AppShell";
 import AuthenticatedWorkspace from "./AuthenticatedWorkspace";
+import InviteAccept from "./InviteAccept";
 import { isSignInCallback, readOidcConfig, readSignInReturnPath } from "./oidc";
-import { resolveRouteForRender } from "./routes";
+import { resolveAppRoute, resolveRouteForRender } from "./routes";
 
 type DemoRole = "owner" | "coach" | "athlete";
 type Prescription = "RX" | "Scaled" | "Beginner";
@@ -280,6 +281,7 @@ function Footer() {
 }
 
 function readRoute() {
+  if (resolveAppRoute(window.location.pathname) === "invite") return "invite" as const;
   const config = readOidcConfig();
   const callback = config !== null && isSignInCallback(config);
   return resolveRouteForRender(window.location.pathname, callback, callback ? readSignInReturnPath() : "/");
@@ -300,7 +302,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    const name = routeForRender === "coach" ? "Coach workspace" : routeForRender === "athlete" ? "Athlete workspace" : "training, in sync";
+    const name = routeForRender === "coach" ? "Coach workspace" : routeForRender === "athlete" ? "Athlete workspace" : routeForRender === "invite" ? "Accept invite" : "training, in sync";
     document.title = `Ctosfit — ${name}`;
   }, [routeForRender]);
 
@@ -315,6 +317,8 @@ export default function App() {
       <AuthenticatedWorkspace key={role} initialRole={role} lockRole />
     </AppShell>;
   }
+
+  if (routeForRender === "invite") return <InviteAccept />;
 
   if (routeForRender === "not-found") {
     return <main className="not-found-page" id="main-content">

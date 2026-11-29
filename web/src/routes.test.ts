@@ -8,6 +8,8 @@ describe("resolveAppRoute", () => {
     ["/athlete", "athlete"],
     ["/athlete/", "athlete"],
     ["/", "home"],
+    ["/invite/token", "invite"],
+    ["/invite/", "not-found"],
     ["/unknown", "not-found"],
   ] as const)("maps %s to %s", (path, expected) => {
     expect(resolveAppRoute(path)).toBe(expected);

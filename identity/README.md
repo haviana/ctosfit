@@ -1,6 +1,8 @@
 # Identity module
 
-**Owns:** identity and access concepts, including the BOX_OWNER, COACH and ATHLETE role vocabulary.
+**Owns:** identity and access concepts, including the BOX_OWNER, COACH and ATHLETE role vocabulary, local user accounts, and account invites.
+
+Local sign-in and invites are selected with `CTOSFIT_AUTH_MODE=local`. The use cases depend on `AuthenticationProvider`, `TokenIssuer`, and `CurrentUser`. Password hashing, JWT signing, and invite-token generation stay in the app adapters. See [authentication](../docs/architecture/authentication.md). Account invites are not box membership invitations: accepting one creates a user, not a membership.
 
 Hexagonal layout when implementing a use case:
 - `domain/`: identity concepts and invariants; framework-free.

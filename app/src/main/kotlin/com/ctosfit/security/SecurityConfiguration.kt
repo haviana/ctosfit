@@ -3,6 +3,7 @@ package com.ctosfit.security
 import com.ctosfit.identity.domain.Role
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.convert.converter.Converter
@@ -43,6 +44,12 @@ class SecurityConfiguration {
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests {
+                it.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/accept-invite").permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/api/invites").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
+                it.requestMatchers(HttpMethod.GET, "/api/invites").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
+                it.requestMatchers(HttpMethod.DELETE, "/api/invites/**").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
+                it.requestMatchers(HttpMethod.GET, "/api/invites/**").permitAll()
                 it.requestMatchers(HttpMethod.POST, "/api/boxes").authenticated()
                 it.requestMatchers("/api/box-owner/memberships", "/api/box-owner/memberships/{userId}").authenticated()
                 it.requestMatchers("/api/box-owner/**").hasAuthority(Role.BOX_OWNER.name)
@@ -117,7 +124,12 @@ class SecurityConfiguration {
     }
 
     @Bean
-    fun jwtDecoder(
+    @ConditionalOnProperty(name = ["ctosfit.auth.mode"], havingValue = "local", matchIfMissing = true)
+    fun jwtDecoder(secret: javax.crypto.SecretKey): JwtDecoder = LocalTokens.decoder(secret)
+
+    @Bean
+    @ConditionalOnProperty(name = ["ctosfit.auth.mode"], havingValue = "oidc")
+    fun oidcJwtDecoder(
         @Value("\${ctosfit.security.issuer-uri:}") issuerUri: String,
         @Value("\${ctosfit.security.jwk-set-uri:}") jwkSetUri: String,
         @Value("\${ctosfit.security.audience:}") expectedAudience: String,

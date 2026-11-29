@@ -1,9 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createApiClient } from "./api-client";
-import { beginSignIn, clearSession, finishSignInOnce, readOidcConfig, readSession } from "./oidc";
-import type { OidcConfig } from "./oidc";
+import { createAuthService, type AuthSession } from "./auth";
+import InviteManager from "./InviteManager";
 
-type Session = NonNullable<ReturnType<typeof readSession>>;
 type Exercise = { id: string; name: string; category: string; equipment: string[] };
 type MovementTarget = { kind: string; value: string; unit?: string | null };
 type Movement = { exerciseId: string; movementName: string; variants: Record<string, MovementTarget[]> };
@@ -16,13 +15,12 @@ type Membership = { id: string; userId: string; boxId: string; role: Role; statu
 export type Role = "BOX_OWNER" | "COACH" | "ATHLETE";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const initialConfig = readOidcConfig();
 
 function parseError(error: unknown) { return error instanceof Error ? error.message : "Something went wrong."; }
 
 export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole = false }: { initialRole?: Role; lockRole?: boolean }) {
-  const [session, setSession] = useState<Session | null>(() => readSession());
-  const [config] = useState<OidcConfig | null>(initialConfig);
+  const auth = useMemo(() => createAuthService(), []);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [boxId, setBoxId] = useState(() => sessionStorage.getItem("ctosfit.selectedBox") ?? "");
@@ -31,21 +29,20 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   const boxCreation = useRef<AbortController | null>(null);
   const invalidateSession = useCallback(() => {
     boxCreation.current?.abort();
-    clearSession();
+    auth.logout();
     setSession(null);
     setDrafts([]);
     setBusy(false);
     setError("Your session expired. Sign in again.");
-  }, []);
+  }, [auth]);
   useEffect(() => setSelectedRole(initialRole), [initialRole]);
   useEffect(() => {
-    if (!config) return;
     let cancelled = false;
-    finishSignInOnce(config).then((finished) => {
-      if (finished && !cancelled) { setSession(readSession()); setError(""); }
+    auth.restore().then(restored => {
+      if (!cancelled && restored) { setSession(restored); setError(""); }
     }).catch((reason: unknown) => { if (!cancelled) setError(parseError(reason)); });
     return () => { cancelled = true; };
-  }, [config]);
+  }, [auth]);
   useEffect(() => {
     if (!session) return;
     const remaining = session.expiresAt - Date.now();
@@ -54,12 +51,18 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     return () => window.clearTimeout(timeout);
   }, [invalidateSession, session]);
 
-  async function signIn() {
-    if (!config) return;
+  async function signIn(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const form = event ? new FormData(event.currentTarget) : null;
     setError("");
-    try { await beginSignIn(config); } catch (reason) { setError(parseError(reason)); }
+    setBusy(true);
+    try {
+      const next = await auth.login({ email: String(form?.get("email") ?? ""), password: String(form?.get("password") ?? "") });
+      setSession(next);
+    } catch (reason) { setError(parseError(reason)); }
+    finally { setBusy(false); }
   }
-  function signOut() { boxCreation.current?.abort(); clearSession(); setSession(null); setDrafts([]); setBusy(false); setError(""); }
+  function signOut() { boxCreation.current?.abort(); auth.logout(); setSession(null); setDrafts([]); setBusy(false); setError(""); }
   function changeBox(value: string) {
     if (value === boxId) return;
     boxCreation.current?.abort();
@@ -72,7 +75,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
 
   async function createBox(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!config || !session) return;
+    if (!session) return;
     const form = new FormData(event.currentTarget);
     boxCreation.current?.abort();
     const request = new AbortController();
@@ -80,7 +83,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     setError(""); setBusy(true);
     try {
       const client = createApiClient({
-        apiUrl: config.apiUrl, accessToken: session.accessToken,
+        apiUrl: auth.apiUrl, accessToken: session.accessToken,
         onUnauthorized: () => { if (!request.signal.aborted) invalidateSession(); },
       });
       const created = await client.request<{ id: string }>("/api/boxes", {
@@ -110,21 +113,23 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       <a className="button button-outline" href="/coach">Coach workspace</a>
       <a className="button button-outline" href="/athlete">Athlete workspace</a>
     </nav>}
-    {!config && <div className="connected-card"><h3>Sign-in needs setup</h3><p>Configure the OIDC issuer and client ID in <code>web/.env.local</code>. See the local development guide.</p></div>}
-    {config && !session && <div className="connected-card auth-card"><div><span className="connected-icon">↗</span><h3>Sign in to your box</h3><p>Continue with your organization’s identity provider. The public demo remains available without an account.</p></div><button className="button button-dark" onClick={signIn}>Continue with secure sign-in <span aria-hidden="true">↗</span></button></div>}
+    {auth.mode === "oidc" && !auth.isConfigured() && <div className="connected-card"><h3>Sign-in needs setup</h3><p>Configure the OIDC issuer and client ID in <code>web/.env.local</code>. See the local development guide.</p></div>}
+    {auth.mode === "oidc" && auth.isConfigured() && !session && <div className="connected-card auth-card"><div><span className="connected-icon">↗</span><h3>Sign in to your box</h3><p>Continue with your organization’s identity provider. The public demo remains available without an account.</p></div><button className="button button-dark" onClick={() => void signIn()}>Continue with secure sign-in <span aria-hidden="true">↗</span></button></div>}
+    {auth.mode === "local" && !session && <div className="connected-card auth-card"><div><span className="connected-icon">↗</span><h3>Sign in to your box</h3><p>Use the email and password for your Ctosfit account. There is no open registration; an owner or coach sends you an invite.</p></div><form className="workspace-form" onSubmit={event => void signIn(event)}><label>Email<input name="email" type="email" required autoComplete="username" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label><button className="button button-dark" disabled={busy} type="submit">Sign in</button></form></div>}
     {session && <>
       <div className="connected-toolbar"><label>Box ID<input value={boxId} onChange={event => changeBox(event.target.value)} placeholder="Paste your box ID" spellCheck={false} /></label>{!lockRole && <label>Workspace<select value={selectedRole} onChange={event => setSelectedRole(event.target.value as Role)}><option value="BOX_OWNER">Box owner</option><option value="COACH">Coach</option><option value="ATHLETE">Athlete</option></select></label>}<span className="connected-session">Signed in · token held for this tab</span></div>
       {!boxId && (lockRole
         ? <div className="connected-card"><h3>Select your box</h3><p>Enter a box ID above. Your active membership determines which actions the API allows in this workspace.</p></div>
         : <div className="connected-onboarding"><div><p className="demo-overline">GET STARTED</p><h3>Create your box</h3><p>Creating a box makes your signed-in account its first owner. Coaches and athletes can instead enter an existing box ID supplied by an owner.</p></div><form className="workspace-form" onSubmit={event => void createBox(event)}><label>Box name<input name="boxName" required maxLength={120} /></label><label>Time zone<input name="timeZone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} /></label><button className="button button-dark" disabled={busy}>Create box</button></form></div>)}
-      {boxId && config && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}`} config={config} session={session} boxId={boxId} role={selectedRole} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
+      {session.user && (session.user.roles.includes("BOX_OWNER") || session.user.roles.includes("COACH")) && <InviteManager apiUrl={auth.apiUrl} accessToken={session.accessToken} roles={session.user.roles} />}
+      {boxId && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={selectedRole} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
     </>}
     {error && <div className="connected-error" role="alert">{error}</div>}
   </section>;
 }
 
-function Workspace({ config, session, boxId, role, onUnauthorized, drafts, onDraftCreated }: {
-  config: OidcConfig; session: Session; boxId: string; role: Role;
+function Workspace({ apiUrl, session, boxId, role, onUnauthorized, drafts, onDraftCreated }: {
+  apiUrl: string; session: AuthSession; boxId: string; role: Role;
   onUnauthorized: () => void; drafts: Draft[]; onDraftCreated: (draft: Draft) => void;
 }) {
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -146,9 +151,9 @@ function Workspace({ config, session, boxId, role, onUnauthorized, drafts, onDra
   const setContextError = useCallback((value: string) => { if (mounted.current) onError(value); }, [onError]);
   const setContextBusy = useCallback((value: boolean) => { if (mounted.current) setBusy(value); }, [setBusy]);
   const client = useMemo(() => createApiClient({
-    apiUrl: config.apiUrl, accessToken: session.accessToken, boxId,
+    apiUrl, accessToken: session.accessToken, boxId,
     onUnauthorized: () => { if (mounted.current) onUnauthorized(); },
-  }), [boxId, config.apiUrl, onUnauthorized, session.accessToken]);
+  }), [apiUrl, boxId, onUnauthorized, session.accessToken]);
   const actions = useMemo(() => ({
     async call<T>(path: string, init?: RequestInit) {
       if (!mounted.current) throw new Error("Workspace changed.");

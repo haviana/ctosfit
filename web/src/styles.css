@@ -2488,6 +2488,12 @@ h1 em,h2 em{
 .not-found-page h1{max-width:720px;margin:0;font:750 clamp(42px,7vw,86px)/.98 var(--display);letter-spacing:-.06em}
 .not-found-page>p:not(.eyebrow){color:var(--muted)}
 .not-found-page>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.not-found-page .workspace-form{width:min(420px,100%);margin-top:12px}
+.invite-link-row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:12px}
+.invite-link-row label{flex:1;min-width:220px}
+.invite-list{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:8px}
+.invite-list li{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border)}
+.invite-list button{background:transparent;border:0;color:var(--ink);text-decoration:underline;cursor:pointer}
 @media(max-width:760px){
  .app-shell{grid-template-columns:1fr}
  .app-shell-sidebar{position:static;height:auto;padding:14px 18px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px}
