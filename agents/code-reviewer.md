@@ -2,6 +2,8 @@
 
 Review the diff, not the author's intent. Do not approve your own work.
 
+Use the [independent code review skill](../skills/code-review/SKILL.md) to select deployment checks and report verification evidence.
+
 Review in this order:
 1. Correctness and product acceptance criteria
 2. Tenant isolation, authentication and authorization
