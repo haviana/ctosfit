@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
+import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -609,14 +610,21 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
             .contentType(MediaType.APPLICATION_JSON).content("""{"scheduledFor":"2026-11-24"}"""))
             .andExpect(status().isOk).andReturn().response.contentAsString
         val publicationId = extractId(published)
+        fun readSnapshot() = mockMvc.perform(get("/api/athletes/publications/{id}", publicationId)
+            .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.RX.setGroups[0].sets").value(2))
+
+        val snapshot = readSnapshot().andReturn().response.contentAsString
         mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
             .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
             .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"sets\":2", "\"sets\":3")))
             .andExpect(status().isOk)
-        val snapshot = mockMvc.perform(get("/api/athletes/publications/{id}", publicationId)
-            .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()))
-            .andExpect(status().isOk).andReturn().response.contentAsString
-        assertEquals(published, snapshot)
+            .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.RX.setGroups[0].sets").value(3))
+
+        readSnapshot().andExpect(
+            content().json(snapshot, JsonCompareMode.STRICT),
+        )
     }
 
     @Test
