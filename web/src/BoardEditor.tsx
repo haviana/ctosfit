@@ -5,7 +5,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  type BoardSection, type BoardMovement, type LibraryMovement, addLibraryMovement, applyBoardDrag, canQuickEditReps, filterMovements, movementCategories, movementReps, setMovementReps, sectionFormats, editorVariants, newEditorId, moveItem,
+  type BoardSection, type BoardMovement, type LibraryMovement, addLibraryMovement, applyBoardDrag, filterMovements, movementCategories, setMovementReps, setSectionReps, sectionFormats, editorVariants, newEditorId, moveItem,
 } from "./board-model";
 import ExerciseCreateForm, { type NewExercise } from "./ExerciseCreateForm";
 
@@ -155,14 +155,15 @@ function SectionCard({ section, index, library, onChange, onRemove }: {
       <label>Time slot<input value={section.timeSlot} onChange={event => onChange({ ...section, timeSlot: event.target.value })} maxLength={40} placeholder="06:00" /></label>
     </div>
     <FormatEditor format={section.formatDetails ?? { kind: section.format as WorkoutFormat["kind"] }} onChange={formatDetails => onChange({ ...section, formatDetails })} />
+    {section.format === "SETS_AND_REPS" && <label className="section-reps">Reps for this section<input aria-label={`Reps for ${section.name}`} type="number" min="1" step="1" value={section.reps ?? ""} onChange={event => onChange(setSectionReps(section, event.target.value))} placeholder="e.g. 8" /><small>Applies to the RX prescription of every movement in this section. Edit Scaled and RX+ below.</small></label>}
     <label>Purpose<select value={section.intent ?? "ACCESSORY"} onChange={event => onChange({ ...section, intent: event.target.value, scoreType: ["WARM_UP", "COOLDOWN"].includes(event.target.value) ? "NONE" : section.scoreType })}>{["WARM_UP", "STRENGTH", "SKILL", "CONDITIONING", "COOLDOWN", "ACCESSORY"].map(intent => <option key={intent}>{intent}</option>)}</select></label>
     <label>Score<select value={section.scoreType ?? "NONE"} disabled={["NOTES", "REST"].includes(section.format)} onChange={event => onChange({ ...section, scoreType: event.target.value })}>{["NONE", "TIME", "ROUNDS_AND_REPS", "LOAD"].map(type => <option key={type}>{type}</option>)}</select></label>
     <label>Coaching notes<textarea value={section.instructions ?? ""} onChange={event => onChange({ ...section, instructions: event.target.value })} /></label>
     <details><summary>Variant timing and rest</summary>{editorVariants.map(variant => <fieldset key={variant}><legend>{variant === "RX_PLUS" ? "RX+" : variant}</legend><label><input type="checkbox" checked={!!section.variantFormats?.[variant]} onChange={event => { const variantFormats = { ...section.variantFormats }; if (event.target.checked) variantFormats[variant] = structuredClone(section.formatDetails ?? { kind: section.format as WorkoutFormat["kind"] }); else delete variantFormats[variant]; onChange({ ...section, variantFormats }); }} />Use separate timing</label>{section.variantFormats?.[variant] && <FormatEditor format={section.variantFormats[variant]} onChange={format => onChange({ ...section, variantFormats: { ...section.variantFormats, [variant]: format } })} />}</fieldset>)}</details>
-    <label>Add movement<select value="" onChange={event => { const selected = library.find(item => item.id === event.target.value); if (selected) onChange({ ...section, movements: [...section.movements, { id: newEditorId(), exerciseId: selected.id, name: selected.name }] }); }}><option value="">Choose from library</option>{library.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    <label>Add movement<select value="" onChange={event => { const selected = library.find(item => item.id === event.target.value); if (selected) { const movement = { id: newEditorId(), exerciseId: selected.id, name: selected.name }; onChange({ ...section, movements: [...section.movements, section.format === "SETS_AND_REPS" && section.reps ? setMovementReps(movement, section.reps) : movement] }); } }}><option value="">Choose from library</option>{library.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     <SortableContext items={section.movements.map(movement => movement.id)} strategy={verticalListSortingStrategy}>
       <ul className="movement-list">
-        {section.movements.map(movement => <MovementRow key={movement.id} movement={movement} library={library} showReps={section.format === "SETS_AND_REPS"} onChange={next => onChange({ ...section, movements: section.movements.map(item => item.id === movement.id ? next : item) })} onRemove={() => onChange({
+        {section.movements.map(movement => <MovementRow key={movement.id} movement={movement} library={library} onChange={next => onChange({ ...section, movements: section.movements.map(item => item.id === movement.id ? next : item) })} onRemove={() => onChange({
           ...section, movements: section.movements.filter(item => item.id !== movement.id),
         })} />)}
       </ul>
@@ -176,7 +177,7 @@ function FormatEditor({ format, onChange }: { format: WorkoutFormat; onChange: (
   return <div className="section-card-meta">{fields.map(field => <label key={field.key}>{field.label}<input type="number" min="1" step="1" value={format[field.key] ?? ""} onChange={event => onChange({ ...format, [field.key]: event.target.value === "" ? null : Number(event.target.value) })} /></label>)}</div>;
 }
 
-function MovementRow({ movement, library, showReps, onChange, onRemove }: { movement: BoardMovement; library: LibraryMovement[]; showReps: boolean; onChange: (movement: BoardMovement) => void; onRemove: () => void }) {
+function MovementRow({ movement, library, onChange, onRemove }: { movement: BoardMovement; library: LibraryMovement[]; onChange: (movement: BoardMovement) => void; onRemove: () => void }) {
   const sortable = useSortable({ id: movement.id });
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
   function update(variant: string, detail: VariantDetail) {
@@ -184,7 +185,6 @@ function MovementRow({ movement, library, showReps, onChange, onRemove }: { move
   }
   return <li ref={sortable.setNodeRef} style={style} className={`movement-editor ${sortable.isOver ? "is-over" : ""}`}>
     <div className="movement-row"><button type="button" className="drag-handle" aria-label={`Reorder ${movement.name}`} {...sortable.attributes} {...sortable.listeners}>::</button><strong>{movement.name}</strong><button type="button" className="text-button" onClick={onRemove}>Remove</button></div>
-    {showReps && (canQuickEditReps(movement) ? <label className="quick-reps">RX reps for {movement.name}<input aria-label={`RX reps for ${movement.name}`} type="number" min="1" step="1" value={movementReps(movement)} onChange={event => onChange(setMovementReps(movement, event.target.value))} placeholder="e.g. 8" /><small>Edit Scaled and RX+ below.</small></label> : <p className="quick-reps-note">Edit reps in the RX set groups below.</p>)}
     <div className="variant-editor-grid">{[...editorVariants, ...Object.keys(movement.variants ?? {}).filter(key => !editorVariants.includes(key as typeof editorVariants[number]))].map(variant => {
       const detail = movement.variantDetails?.[variant] ?? { exerciseId: movement.exerciseId, movementName: movement.name, setGroups: [{ id: `${movement.id}-${variant}`, sets: 1, targets: movement.variants?.[variant] ?? [{ kind: "REPETITIONS", value: "1" }] }] };
       return <fieldset key={variant}><legend>{variant === "RX_PLUS" ? "RX+" : variant}{variant === "BEGINNER" ? " (legacy)" : ""}</legend>

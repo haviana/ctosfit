@@ -149,11 +149,21 @@ export function formatPayload(section: BoardSection): WorkoutFormat {
 export function blocksToSections(blocks: WorkoutBlock[]): BoardSection[] {
   return blocks.map(block => ({
     id: block.id, name: block.title, intent: block.intent, format: block.format?.kind ?? "NOTES", formatDetails: block.format ? structuredClone(block.format) : null,
+    reps: sharedRxReps(block),
     instructions: block.instructions, scoreType: block.scoreType, variantFormats: structuredClone(block.variantFormats ?? {}),
     benchmarkId: block.benchmarkId, benchmarkName: block.benchmarkName, partnerMode: block.partnerMode,
     timeCapSeconds: block.timeCapSeconds == null ? "" : String(block.timeCapSeconds), timeSlot: block.timeSlot ?? "",
     movements: block.movements.map(move => ({ id: newEditorId(), exerciseId: move.exerciseId, name: move.movementName, variants: structuredClone(move.variants), variantDetails: structuredClone(move.variantDetails ?? {}) })),
   }));
+}
+
+function sharedRxReps(block: WorkoutBlock): string {
+  if (block.movements.length === 0) return "";
+  const countsByMovement = block.movements.map(movement => (
+    movement.variantDetails?.RX?.setGroups.flatMap(group => group.targets) ?? movement.variants.RX ?? []
+  ).filter(target => target.kind === "REPETITIONS").map(target => target.value));
+  const counts = countsByMovement.flat();
+  return countsByMovement.every(values => values.length > 0) && counts.every(value => value === counts[0]) ? counts[0] : "";
 }
 export function copyBenchmark(source: { id: string; title: string; blocks: WorkoutBlock[] }): BoardSection[] {
   return blocksToSections(source.blocks).map(section => ({ ...section, id: newEditorId(), benchmarkId: source.id, benchmarkName: source.title,

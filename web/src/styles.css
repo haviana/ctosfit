@@ -2605,7 +2605,7 @@ h1 em,h2 em{
 .variant-editor-grid input, .variant-editor-grid select, .variant-editor-grid textarea { width: 100%; min-width: 0; }
 .movement-editor { list-style: none; border-top: 1px solid #d6dbd6; padding: 12px 0; }
 .movement-editor.is-over{background:#e8f4d0;border-color:#6b9443}
-.quick-reps{display:flex;align-items:center;gap:12px;width:max-content;max-width:100%;margin:12px 0;padding:10px 12px;border:1px solid #c9d8bd;border-radius:8px;background:#eff6e7;font-size:13px;font-weight:750;color:#385735}
-.quick-reps input{width:90px;min-height:40px;border:1px solid #aebfa3;border-radius:7px;padding:7px 9px;background:#fff;color:var(--ink)}
-.quick-reps small,.quick-reps-note{font-size:11px;font-weight:500;color:#52644f}
+.section-reps{display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%;margin:12px 0;padding:12px 14px;border:1px solid #c9d8bd;border-radius:8px;background:#eff6e7;font-size:13px;font-weight:750;color:#385735}
+.section-reps input{width:90px;min-height:40px;border:1px solid #aebfa3;border-radius:7px;padding:7px 9px;background:#fff;color:var(--ink)}
+.section-reps small{font-size:11px;font-weight:500;color:#52644f}
 @media (max-width: 1000px) { .variant-editor-grid { grid-template-columns: 1fr; } }
