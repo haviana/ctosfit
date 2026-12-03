@@ -4,6 +4,7 @@ import { createAuthService, type AuthSession } from "./auth";
 import type { ShellView } from "./AppShell";
 import InviteManager from "./InviteManager";
 import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks, blocksToSections, formatPayload, positive } from "./WorkoutSurfaces";
+import type { NewExercise } from "./ExerciseCreateForm";
 import type { BoardSection } from "./board-model";
 import {
   BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock,
@@ -226,13 +227,14 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
     }
   }
   useEffect(() => { void load(); }, [role, boxId, date, view]);
+  async function createExercise(input: NewExercise) {
+    const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
+    if (mounted.current) setExercises(items => [...items, created].sort((a, b) => a.name.localeCompare(b.name)));
+  }
   const feedback = error && <div className="connected-error" role="alert">{error}</div>;
   if (role === "BOX_OWNER" && view === "account") return <><OwnerMemberships actions={actions} onError={setContextError} busy={busy} setBusy={setContextBusy} />{feedback}</>;
   if (role === "COACH" || role === "BOX_OWNER") return <><div className="workspace-card">
-    {view === "library" && <><CreateExercise onCreate={async input => {
-      const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
-      if (mounted.current) setExercises(items => [...items, created]);
-    }} /><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} /></>}
+    {view === "library" && <LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} onCreateExercise={createExercise} />}
     {view !== "library" && <><button type="button" className="button button-outline" onClick={() => { setEditing(null); setEditorKey(key => key + 1); }}>New workout</button><ProgramSurface
       key={editorKey}
       initialTitle={editing?.title ?? "New workout"}
@@ -240,6 +242,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
       initialAthleteIds={editing?.assignedAthleteIds ?? []}
       benchmarks={drafts}
       library={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))}
+      onCreateExercise={createExercise}
       initialSections={editing ? blocksToSections(editing.blocks) : []}
       athletes={athletes.map(athlete => ({ userId: athlete.userId, label: athlete.displayName || athlete.email || athlete.userId }))}
       templates={layouts.map(layoutToTemplate)}
@@ -396,16 +399,4 @@ function scoreLabel(score: Result["score"]) {
     case "CALORIES": return `${score.calories} cal`;
     default: return score.completionStatus ?? score.type;
   }
-}
-
-function CreateExercise({ onCreate }: { onCreate: (input: { name: string; category: string; equipment: string[] }) => Promise<void> }) {
-  const [notice, setNotice] = useState("");
-  const [saving, setSaving] = useState(false);
-  return <form className="workspace-form" onSubmit={event => {
-    event.preventDefault(); const element = event.currentTarget; const form = new FormData(element);
-    setSaving(true); setNotice("");
-    void onCreate({ name: String(form.get("name")).trim(), category: String(form.get("category")), equipment: [] })
-      .then(() => { element.reset(); setNotice("Movement added to your box library."); })
-      .catch(reason => setNotice(parseError(reason))).finally(() => setSaving(false));
-  }}><h3>Add a movement</h3><label>Movement name<input name="name" required maxLength={120} /></label><label>Category<select name="category">{["Barbell", "Dumbbell", "Kettlebell", "Gymnastics", "Cardio", "Strength machine", "Bodyweight"].map(category => <option key={category}>{category}</option>)}</select></label><button className="button button-dark" disabled={saving}>Create movement</button>{notice && <p role="status">{notice}</p>}</form>;
 }

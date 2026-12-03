@@ -32,6 +32,10 @@ The browser flow uses OIDC state, nonce, and PKCE. The bearer token is stored on
 
 Choose Coach to create an exercise, create a structured workout draft, and publish a dated immutable snapshot. Choose Athlete to view the selected date's published workouts, submit a typed result linked to its publication, and review history and comparable personal bests. Actions call the authenticated API and do not write to the fictional demo.
 
+In the coach workspace, add movements in **Library** or from the programming library panel. In **Program**, create a section, drag a library movement into it, or select a section and use **Add**. Choose **Sets x Reps** to enter a positive number of sets for the section and RX reps for each movement. Scaled and RX+ prescriptions remain editable below each movement. Save the workout to create a draft; publishing remains a separate coach action.
+
+The editor's visual direction is recorded in the [Training Ledger canvas study](../docs/design/training-ledger.png) and its [design philosophy](../docs/design/training-ledger.md).
+
 The demo at **Explore the demo** remains isolated from the API and uses sample Northline data only.
 
 ## Structured workout editor (WOD-20)

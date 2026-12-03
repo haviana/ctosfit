@@ -1,5 +1,7 @@
 import { useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
+import { movementReps } from "./board-model";
+import ExerciseCreateForm, { type NewExercise } from "./ExerciseCreateForm";
 import {
   type BoardSection, type LibraryMovement, sampleDay, sampleLibrary, newEditorId,
 } from "./board-model";
@@ -19,6 +21,7 @@ export function ProgramSurface({
   ],
   onSave,
   onSaveLayout,
+  onCreateExercise,
   initialTitle = "Monday", initialVisibility = "BOX", initialAthleteIds = [], benchmarks = [],
 }: {
   initialTitle?: string;
@@ -31,6 +34,7 @@ export function ProgramSurface({
   templates?: TemplateOption[];
   onSave?: (input: { title: string; sections: BoardSection[]; visibility: "BOX" | "PRIVATE"; athleteIds: string[] }) => Promise<void>;
   onSaveLayout?: (name: string, sections: BoardSection[]) => Promise<void>;
+  onCreateExercise?: (input: NewExercise) => Promise<void>;
 }) {
   const [sections, setSections] = useState(initialSections);
   const [title, setTitle] = useState(initialTitle);
@@ -76,10 +80,11 @@ export function ProgramSurface({
     onSave={() => void save()}
     saving={saving}
     notice={notice}
+    onCreateExercise={onCreateExercise}
   /></>;
 }
 
-export function LibrarySurface({ movements = sampleLibrary }: { movements?: LibraryMovement[] }) {
+export function LibrarySurface({ movements = sampleLibrary, onCreateExercise }: { movements?: LibraryMovement[]; onCreateExercise?: (input: NewExercise) => Promise<void> }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const visible = movements.filter(movement => {
@@ -88,7 +93,8 @@ export function LibrarySurface({ movements = sampleLibrary }: { movements?: Libr
     return matchesCategory && matchesQuery;
   });
   return <section className="library-page" aria-label="Movement library">
-    <header><h2>Movement library</h2><p>Search the box catalog. Coaches can add movements from Account after signing in.</p></header>
+    <header className="library-page-head"><div><p className="board-kicker">YOUR BOX CATALOG</p><h2>Movement library</h2><p>{onCreateExercise ? "Create a movement, then use it in a workout." : "Browse the movements available for your box."}</p></div><span className="library-count">{movements.length} movements</span></header>
+    {onCreateExercise && <ExerciseCreateForm onCreate={onCreateExercise} />}
     <div className="library-filters">
       <label>Search<input value={query} onChange={event => setQuery(event.target.value)} /></label>
       <label>Category
@@ -98,7 +104,8 @@ export function LibrarySurface({ movements = sampleLibrary }: { movements?: Libr
         </select>
       </label>
     </div>
-    <ul className="library-page-list">{visible.map(movement => <li key={movement.id}><strong>{movement.name}</strong><span>{movement.category}</span></li>)}</ul>
+    <ul className="library-page-list">{visible.map(movement => <li key={movement.id}><strong>{movement.name}</strong><span>{movement.category}{movement.defaultMeasure ? ` · ${movement.defaultMeasure.toLowerCase()}` : ""}</span></li>)}</ul>
+    {visible.length === 0 && <p className="library-empty">No movements match this search.</p>}
   </section>;
 }
 
@@ -107,6 +114,7 @@ export function workoutBlocks(sections: BoardSection[]): WorkoutBlock[] {
     if (!section.name.trim()) throw new Error("Name every section.");
     const format = section.formatDetails === null ? null : formatPayload(section);
     const movements = section.movements.map(movement => {
+      if (section.format === "SETS_AND_REPS") positive(movementReps(movement), `RX reps for ${movement.name}`);
       if (!movement.variants || Object.keys(movement.variants).length === 0) throw new Error(`Configure prescriptions for ${movement.name}.`);
       return { exerciseId: movement.exerciseId, movementName: movement.name, variants: structuredClone(movement.variants), variantDetails: structuredClone(movement.variantDetails ?? {}) };
     });

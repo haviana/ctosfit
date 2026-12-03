@@ -104,22 +104,20 @@ export function applyBoardDrag(
   if (activeId === overId) return sections;
   const sectionIndex = sections.findIndex(section => section.id === activeId);
   const overSectionIndex = sections.findIndex(section => section.id === overId);
-  if (sectionIndex >= 0 && overSectionIndex >= 0) {
+  if (sectionIndex >= 0) {
+    const destination = overSectionIndex >= 0 ? overSectionIndex : findMovementLocation(sections, overId)?.sectionIndex ?? -1;
+    if (destination < 0 || destination === sectionIndex) return sections;
     const next = sections.slice();
     const [moved] = next.splice(sectionIndex, 1);
-    next.splice(overSectionIndex, 0, moved);
+    next.splice(destination, 0, moved);
     return next;
   }
 
-  const libraryMovement = library.find(movement => movement.id === activeId);
+  const libraryMovement = library.find(movement => `library:${movement.id}` === activeId);
   if (libraryMovement) {
     const target = findMovementLocation(sections, overId) ?? { sectionIndex: sections.findIndex(section => section.id === overId), movementIndex: -1 };
     if (target.sectionIndex < 0) return sections;
-    const movement: BoardMovement = {
-      id: newEditorId(),
-      exerciseId: libraryMovement.id,
-      name: libraryMovement.name,
-    };
+    const movement = makeBoardMovement(libraryMovement);
     return insertMovement(sections, target.sectionIndex, target.movementIndex, movement);
   }
 
@@ -133,6 +131,46 @@ export function applyBoardDrag(
   const without = removeMovement(sections, from.sectionIndex, from.movementIndex);
   const destinationIndex = to.movementIndex < 0 ? without[to.sectionIndex].movements.length : to.movementIndex;
   return insertMovement(without, to.sectionIndex, destinationIndex, moving);
+}
+
+export function makeBoardMovement(movement: LibraryMovement): BoardMovement {
+  return { id: newEditorId(), exerciseId: movement.id, name: movement.name };
+}
+
+export function addLibraryMovement(sections: BoardSection[], sectionId: string, movement: LibraryMovement): BoardSection[] {
+  const index = sections.findIndex(section => section.id === sectionId);
+  return index < 0 ? sections : insertMovement(sections, index, -1, makeBoardMovement(movement));
+}
+
+export function movementReps(movement: BoardMovement): string {
+  return movement.variantDetails?.RX?.setGroups.flatMap(group => group.targets).find(target => target.kind === "REPETITIONS")?.value
+    ?? movement.variants?.RX?.find(target => target.kind === "REPETITIONS")?.value ?? "";
+}
+
+export function canQuickEditReps(movement: BoardMovement): boolean {
+  const groups = movement.variantDetails?.RX?.setGroups;
+  if (groups && (groups.length !== 1 || groups[0].targets.filter(target => target.kind === "REPETITIONS").length > 1)) return false;
+  return (movement.variants?.RX ?? []).filter(target => target.kind === "REPETITIONS").length <= 1;
+}
+
+export function setMovementReps(movement: BoardMovement, value: string): BoardMovement {
+  const detail = movement.variantDetails?.RX ?? {
+    exerciseId: movement.exerciseId, movementName: movement.name,
+    setGroups: [{ id: newEditorId(), sets: 1, targets: movement.variants?.RX ?? [] }],
+  };
+  const setGroups = detail.setGroups.length ? detail.setGroups : [{ id: newEditorId(), sets: 1, targets: [] }];
+  let replaced = false;
+  const updatedGroups = setGroups.map(group => ({ ...group, targets: group.targets.map(target => {
+    if (target.kind !== "REPETITIONS" || replaced) return target;
+    replaced = true;
+    return { ...target, value };
+  }) }));
+  if (!replaced) updatedGroups[0].targets.unshift({ kind: "REPETITIONS", value });
+  return {
+    ...movement,
+    variants: { ...movement.variants, RX: updatedGroups.flatMap(group => group.targets) },
+    variantDetails: { ...movement.variantDetails, RX: { ...detail, setGroups: updatedGroups } },
+  };
 }
 
 function findMovementLocation(sections: BoardSection[], movementId: string) {
