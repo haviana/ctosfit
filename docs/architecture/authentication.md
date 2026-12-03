@@ -23,6 +23,8 @@ Business code depends on `AuthenticationProvider`, `TokenIssuer`, `TokenVerifier
 
 There is no open registration. When both `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL` and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD` are set and `users` is empty, startup creates one `BOX_OWNER`. Leave either value blank and startup skips that step. The password must be at least 12 characters. If two processes bootstrap at the same time, the unique email keeps a single owner and the second process continues.
 
+For a database that has already run Flyway migrations, an operator can instead run `scripts/create-first-box-owner.sh` once. It prompts for a password, hashes it with BCrypt, and inserts a `BOX_OWNER` only when `users` is empty. It is a manual SQL migration, not an automatically applied Flyway migration; no credential is checked into source control. The account does not gain access to an existing box. It may create a box, which grants it that box's owner membership.
+
 `CTOSFIT_OIDC_ENABLED` turns on the server-side OAuth redirect client. Leave it false for this browser app. It is separate from `CTOSFIT_AUTH_MODE`: local mode still checks HS256 tokens issued by this API.
 
 After five failed password checks for one email, that process stops checking the password for 30 seconds and still returns `Invalid email or password.` The lock is in memory and does not follow a user across API instances.
