@@ -25,14 +25,7 @@ The app connects to the local PostgreSQL instance and applies versioned Flyway m
 
 Local sign-in is the default. The `local` profile sets a development-only `CTOSFIT_AUTH_JWT_SECRET` in `application-local.properties`. Do not reuse that value anywhere else. To create the first box owner, set `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL` and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters) before the first boot of an empty database. Further accounts come from invites. See [authentication](../architecture/authentication.md).
 
-To create the first `BOX_OWNER` manually after Flyway has created the `users` table, install `psql` and Apache `htpasswd`, then run:
-
-```bash
-PGHOST=localhost PGPORT=5432 PGDATABASE=ctosfit PGUSER=ctosfit \
-  ./scripts/create-first-box-owner.sh owner@example.com
-```
-
-Supply the database password through `PGPASSWORD` from a protected environment or a `.pgpass` file. The script prompts for the new account password of at least 12 characters. It inserts only if `users` is empty, and stores a BCrypt hash. Use a lowercase, trimmed email. A `BOX_OWNER` account still needs an active box membership for tenant-owned routes; creating a box grants that membership. The insert runs in a transaction, so rerunning against a database with users makes no change.
+Flyway V7 creates the first `BOX_OWNER` during migration when both bootstrap variables are set. If V7 ran earlier without credentials, the existing startup bootstrap creates the account when they are supplied later. A `BOX_OWNER` still needs an active box membership for tenant-owned routes; creating a box grants that membership.
 
 OIDC mode is `CTOSFIT_AUTH_MODE=oidc` plus `CTOSFIT_SECURITY_ISSUER_URI`, `CTOSFIT_SECURITY_JWK_SET_URI`, and `CTOSFIT_SECURITY_AUDIENCE`. The audience is required in that mode; an empty audience rejects every token. Local tokens use audience `ctosfit-api` and issuer `ctosfit-local`. Roles on the token select the route group. Tenant-owned data still requires an active box membership.
 

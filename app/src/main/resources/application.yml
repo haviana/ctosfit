@@ -7,6 +7,8 @@ spring:
     password: ${CTOSFIT_DATABASE_PASSWORD:ctosfit}
   flyway:
     enabled: true
+    placeholders:
+      ctosfit_auth_mode: ${ctosfit.auth.mode:local}
 ctosfit:
   web:
     allowed-origins: ${CTOSFIT_WEB_ALLOWED_ORIGINS:http://localhost:5173}
