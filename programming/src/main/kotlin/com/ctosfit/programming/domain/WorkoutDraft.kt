@@ -39,6 +39,16 @@ class WorkoutDraft internal constructor(
         }
     }
 
+    fun replaceContent(newTitle: String, newBlocks: List<WorkoutBlock>) {
+        require(newTitle.isNotBlank() && newTitle.length <= 160)
+        require(newBlocks.map { it.id }.distinct().size == newBlocks.size)
+        val copies = newBlocks.map { it.snapshotCopy() }
+        title = newTitle
+        mutableBlocks.clear()
+        mutableBlocks.addAll(copies)
+        advanceVersion()
+    }
+
     fun rename(newTitle: String) {
         require(newTitle.isNotBlank()) { "Workout title must not be blank" }
         require(newTitle.length <= 160) { "Workout title must be 160 characters or fewer" }
@@ -93,7 +103,7 @@ class WorkoutDraft internal constructor(
         mutableBlocks.forEach { block ->
             val publishable = block.movements.isNotEmpty() ||
                 !block.instructions.isNullOrBlank() ||
-                block.format is WorkoutFormat.Notes
+                block.format is WorkoutFormat.Notes || block.format is WorkoutFormat.Rest
             check(publishable) { "Each section needs movements, instructions, or notes before publication" }
         }
         return WorkoutPublication(

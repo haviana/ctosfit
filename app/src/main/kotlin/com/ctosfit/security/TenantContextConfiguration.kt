@@ -125,7 +125,17 @@ class TenantContextConfiguration {
     fun exerciseRepository(dataSource: DataSource): ExerciseRepository = JdbcExerciseRepository(dataSource)
 
     @Bean
-    fun workoutRepositories(dataSource: DataSource): JdbcWorkoutRepositories = JdbcWorkoutRepositories(dataSource)
+    fun workoutRepositories(dataSource: DataSource): JdbcWorkoutRepositories =
+        JdbcWorkoutRepositories(org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy(dataSource))
+
+    @Bean
+    fun workoutDraftTransaction(manager: org.springframework.transaction.PlatformTransactionManager):
+        com.ctosfit.programming.adapter.`in`.http.WorkoutDraftTransaction {
+        val template = org.springframework.transaction.support.TransactionTemplate(manager)
+        return com.ctosfit.programming.adapter.`in`.http.WorkoutDraftTransaction { operation ->
+            requireNotNull(template.execute { operation() })
+        }
+    }
 
     @Bean
     fun workoutResultRepository(dataSource: DataSource): WorkoutResultRepository =
@@ -160,16 +170,30 @@ class TenantContextConfiguration {
     ): ManageBoxMemberships = ManageBoxMembershipsService(currentMembershipAdministrator, manageMembershipsRepository)
 
     @Bean
+    fun workoutExerciseCatalog(exercises: com.ctosfit.exercise.application.port.`in`.ManageExercises): com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog =
+        com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog { blocks ->
+            val available = exercises.search("", includeArchived = true).map { it.id.value }.toSet()
+            val ids = blocks.flatMap { it.movements }.flatMap { movement ->
+                listOf(movement.exerciseId.value) + movement.variantDetails.values.map { it.exerciseId.value } +
+                    (movement.variants.values.flatten() + movement.variantDetails.values.flatMap { detail -> detail.setGroups.flatMap { it.targets } })
+                        .filterIsInstance<com.ctosfit.programming.domain.MovementTarget.Percentage1Rm>().map { it.exerciseId.value }
+            }
+            require(ids.all { it in available }) { "Workout references an exercise unavailable in this box" }
+        }
+
+    @Bean
     fun createWorkoutDraft(
         currentCoachContextProvider: CurrentCoachContextProvider,
         workoutDraftRepository: WorkoutDraftRepository,
-    ): CreateWorkoutDraft = CreateWorkoutDraftService(currentCoachContextProvider, workoutDraftRepository)
+        exerciseCatalog: com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog,
+    ): CreateWorkoutDraft = CreateWorkoutDraftService(currentCoachContextProvider, workoutDraftRepository, exerciseCatalog)
 
     @Bean
     fun editWorkoutDraft(
         workoutDraftRepository: WorkoutDraftRepository,
         currentCoachContextProvider: CurrentCoachContextProvider,
-    ): EditWorkoutDraft = EditWorkoutDraftService(workoutDraftRepository, currentCoachContextProvider)
+        exerciseCatalog: com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog,
+    ): EditWorkoutDraft = EditWorkoutDraftService(workoutDraftRepository, currentCoachContextProvider, exerciseCatalog)
 
     @Bean
     fun publishWorkout(
@@ -177,11 +201,13 @@ class TenantContextConfiguration {
         workoutPublicationRepository: WorkoutPublicationRepository,
         currentCoachContextProvider: CurrentCoachContextProvider,
         boxRoster: BoxRoster,
+        exerciseCatalog: com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog,
     ): PublishWorkout = PublishWorkoutService(
         workoutDraftRepository,
         workoutPublicationRepository,
         currentCoachContextProvider,
         boxRoster,
+        exerciseCatalog = exerciseCatalog,
     )
 
     @Bean

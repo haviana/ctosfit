@@ -2535,3 +2535,10 @@ h1 em,h2 em{
  .app-shell-content .connected-section{min-height:calc(100vh - 159px);padding:42px 16px}
  .app-shell-content .connected-heading h2{font-size:38px}
 }
+
+.variant-editor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.variant-editor-grid fieldset { min-width: 0; border: 1px solid #d6dbd6; padding: 10px; margin: 8px 0; }
+.variant-editor-grid label, .target-editor label { display: grid; gap: 4px; margin: 8px 0; }
+.variant-editor-grid input, .variant-editor-grid select, .variant-editor-grid textarea { width: 100%; min-width: 0; }
+.movement-editor { list-style: none; border-top: 1px solid #d6dbd6; padding: 12px 0; }
+@media (max-width: 1000px) { .variant-editor-grid { grid-template-columns: 1fr; } }

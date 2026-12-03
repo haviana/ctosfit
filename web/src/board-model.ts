@@ -1,3 +1,4 @@
+import type { Movement, WorkoutFormat } from "./workout-prescription";
 export type LibraryMovement = {
   id: string;
   name: string;
@@ -9,6 +10,8 @@ export type BoardMovement = {
   id: string;
   exerciseId: string;
   name: string;
+  variants?: Movement["variants"];
+  variantDetails?: Movement["variantDetails"];
 };
 
 export type BoardSection = {
@@ -18,6 +21,14 @@ export type BoardSection = {
   timeCapSeconds: string;
   timeSlot: string;
   movements: BoardMovement[];
+  intent?: string;
+  instructions?: string | null;
+  scoreType?: string | null;
+  formatDetails?: WorkoutFormat | null;
+  variantFormats?: Record<string, WorkoutFormat>;
+  benchmarkId?: string | null;
+  benchmarkName?: string | null;
+  partnerMode?: "SHARED_WORK" | "SYNCHRONIZED" | null;
 };
 
 export const movementCategories = [
@@ -37,6 +48,10 @@ export const sectionFormats = [
   { id: "SETS_AND_REPS", label: "Sets x Reps" },
   { id: "TABATA", label: "Tabata" },
   { id: "NOTES", label: "Notes" },
+  { id: "REST", label: "Rest" },
+  { id: "INTERVALS", label: "Intervals" },
+  { id: "CHIPPER", label: "Chipper" },
+  { id: "ROUNDS_AND_REPS", label: "Rounds and reps" },
 ] as const;
 
 export const sampleLibrary: LibraryMovement[] = [
@@ -101,7 +116,7 @@ export function applyBoardDrag(
     const target = findMovementLocation(sections, overId) ?? { sectionIndex: sections.findIndex(section => section.id === overId), movementIndex: -1 };
     if (target.sectionIndex < 0) return sections;
     const movement: BoardMovement = {
-      id: `move-${libraryMovement.id}-${sections.reduce((count, section) => count + section.movements.length, 0) + 1}`,
+      id: newEditorId(),
       exerciseId: libraryMovement.id,
       name: libraryMovement.name,
     };
@@ -142,4 +157,12 @@ function insertMovement(sections: BoardSection[], sectionIndex: number, movement
     movements.splice(at, 0, movement);
     return { ...section, movements };
   });
+}
+
+export function newEditorId() { return globalThis.crypto.randomUUID(); }
+export const editorVariants = ["SCALED", "RX", "RX_PLUS"] as const;
+export function moveItem<T>(items: T[], index: number, offset: number): T[] {
+  const next = items.slice(); const destination = index + offset;
+  if (destination < 0 || destination >= items.length) return items;
+  const [item] = next.splice(index, 1); next.splice(destination, 0, item); return next;
 }

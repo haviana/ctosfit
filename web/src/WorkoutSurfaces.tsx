@@ -1,8 +1,10 @@
 import { useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
 import {
-  type BoardSection, type LibraryMovement, sampleDay, sampleLibrary,
+  type BoardSection, type LibraryMovement, sampleDay, sampleLibrary, newEditorId,
 } from "./board-model";
+
+import { type WorkoutBlock, type WorkoutFormat, workoutFormats, type NumberField } from "./workout-prescription";
 
 type AthleteOption = { userId: string; label: string };
 type TemplateOption = { id: string; name: string; sections?: BoardSection[] };
@@ -17,7 +19,12 @@ export function ProgramSurface({
   ],
   onSave,
   onSaveLayout,
+  initialTitle = "Monday", initialVisibility = "BOX", initialAthleteIds = [], benchmarks = [],
 }: {
+  initialTitle?: string;
+  initialVisibility?: "BOX" | "PRIVATE";
+  initialAthleteIds?: string[];
+  benchmarks?: { id: string; title: string; blocks: WorkoutBlock[] }[];
   library?: LibraryMovement[];
   initialSections?: BoardSection[];
   athletes?: AthleteOption[];
@@ -26,9 +33,9 @@ export function ProgramSurface({
   onSaveLayout?: (name: string, sections: BoardSection[]) => Promise<void>;
 }) {
   const [sections, setSections] = useState(initialSections);
-  const [title, setTitle] = useState("Monday");
-  const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">("BOX");
-  const [assigned, setAssigned] = useState<string[]>([]);
+  const [title, setTitle] = useState(initialTitle);
+  const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(initialVisibility);
+  const [assigned, setAssigned] = useState<string[]>(initialAthleteIds);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -46,7 +53,7 @@ export function ProgramSurface({
     }
   }
 
-  return <BoardEditor
+  return <><label>Copy named benchmark<select defaultValue="" onChange={event => { const source = benchmarks.find(item => item.id === event.target.value); if (source) setSections(items => [...items, ...copyBenchmark(source)]); event.target.value = ""; }}><option value="">Choose a saved workout</option>{benchmarks.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><BoardEditor
     library={library}
     sections={sections}
     onChange={setSections}
@@ -69,7 +76,7 @@ export function ProgramSurface({
     onSave={() => void save()}
     saving={saving}
     notice={notice}
-  />;
+  /></>;
 }
 
 export function LibrarySurface({ movements = sampleLibrary }: { movements?: LibraryMovement[] }) {
@@ -95,35 +102,55 @@ export function LibrarySurface({ movements = sampleLibrary }: { movements?: Libr
   </section>;
 }
 
-export function workoutBlocks(sections: BoardSection[]) {
-  return sections.map(section => ({
-    title: section.name || "Section",
-    intent: "ACCESSORY",
-    format: formatPayload(section),
-    movements: section.movements.map(movement => ({
-      exerciseId: movement.exerciseId,
-      movementName: movement.name,
-      variants: {
-        RX: [{ kind: "REPETITIONS", value: "10" }],
-        SCALED: [{ kind: "REPETITIONS", value: "8" }],
-        BEGINNER: [{ kind: "REPETITIONS", value: "5" }],
-      },
-    })),
-    timeCapSeconds: Number(section.timeCapSeconds) > 0 ? Number(section.timeCapSeconds) : null,
-    timeSlot: section.timeSlot || null,
-  }));
+export function workoutBlocks(sections: BoardSection[]): WorkoutBlock[] {
+  return sections.map(section => {
+    if (!section.name.trim()) throw new Error("Name every section.");
+    const format = section.formatDetails === null ? null : formatPayload(section);
+    const movements = section.movements.map(movement => {
+      if (!movement.variants || Object.keys(movement.variants).length === 0) throw new Error(`Configure prescriptions for ${movement.name}.`);
+      return { exerciseId: movement.exerciseId, movementName: movement.name, variants: structuredClone(movement.variants), variantDetails: structuredClone(movement.variantDetails ?? {}) };
+    });
+    return {
+      id: section.id, title: section.name, intent: section.intent ?? "ACCESSORY", format, movements,
+      instructions: section.instructions, scoreType: format && ["REST", "NOTES"].includes(format.kind) ? "NONE" : section.scoreType,
+      variantFormats: structuredClone(section.variantFormats ?? {}), benchmarkId: section.benchmarkId, benchmarkName: section.benchmarkName,
+      partnerMode: section.partnerMode,
+      timeCapSeconds: section.timeCapSeconds ? positive(section.timeCapSeconds, "Time cap") : null,
+      timeSlot: section.timeSlot || null,
+    };
+  });
 }
 
-function formatPayload(section: BoardSection) {
-  const cap = Number(section.timeCapSeconds) > 0 ? Number(section.timeCapSeconds) : null;
-  switch (section.format) {
-    case "AMRAP": return { kind: "AMRAP", durationSeconds: cap ?? 600 };
-    case "EMOM": return { kind: "EMOM", intervalSeconds: 60, intervalCount: Math.max(1, Math.round((cap ?? 600) / 60)) };
-    case "FOR_TIME": return { kind: "FOR_TIME", timeCapSeconds: cap };
-    case "SETS_AND_REPS": return { kind: "SETS_AND_REPS", sets: 5 };
-    case "TABATA": return { kind: "TABATA", workSeconds: 20, restSeconds: 10, rounds: 8 };
-    default: return { kind: "NOTES" };
+export function positive(value: string | number, label: string) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number <= 0 || number > 2147483647) throw new Error(`${label} must be a positive whole number.`);
+  return number;
+}
+export function formatPayload(section: BoardSection): WorkoutFormat {
+  const kind = section.format as keyof typeof workoutFormats;
+  if (!workoutFormats[kind]) throw new Error("Choose a supported format.");
+  const result: WorkoutFormat = { kind };
+  const fields: NumberField[] = workoutFormats[kind].fields;
+  for (const field of fields) {
+    const value = section.formatDetails?.[field.key] ?? (field.key === "timeCapSeconds" ? section.timeCapSeconds : undefined);
+    if (value == null || value === "") { if (field.optional) continue; throw new Error(`${field.label} is required.`); }
+    result[field.key] = positive(value, field.label);
   }
+  return result;
+}
+export function blocksToSections(blocks: WorkoutBlock[]): BoardSection[] {
+  return blocks.map(block => ({
+    id: block.id, name: block.title, intent: block.intent, format: block.format?.kind ?? "NOTES", formatDetails: block.format ? structuredClone(block.format) : null,
+    instructions: block.instructions, scoreType: block.scoreType, variantFormats: structuredClone(block.variantFormats ?? {}),
+    benchmarkId: block.benchmarkId, benchmarkName: block.benchmarkName, partnerMode: block.partnerMode,
+    timeCapSeconds: block.timeCapSeconds == null ? "" : String(block.timeCapSeconds), timeSlot: block.timeSlot ?? "",
+    movements: block.movements.map(move => ({ id: newEditorId(), exerciseId: move.exerciseId, name: move.movementName, variants: structuredClone(move.variants), variantDetails: structuredClone(move.variantDetails ?? {}) })),
+  }));
+}
+export function copyBenchmark(source: { id: string; title: string; blocks: WorkoutBlock[] }): BoardSection[] {
+  return blocksToSections(source.blocks).map(section => ({ ...section, id: newEditorId(), benchmarkId: source.id, benchmarkName: source.title,
+    movements: section.movements.map(move => ({ ...move, variantDetails: Object.fromEntries(Object.entries(move.variantDetails ?? {}).map(([key, detail]) => [key, { ...detail, setGroups: detail.setGroups.map(group => ({ ...group, id: newEditorId() })) }])) })),
+  }));
 }
 
 export function TodaySurface({ title = "Today", sections = sampleDay, visibility }: { title?: string; sections?: BoardSection[]; visibility?: string }) {

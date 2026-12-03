@@ -20,7 +20,7 @@ Priority: P0 is required for the first usable pilot; P1 follows validation; P2 i
 - A workout contains ordered structured blocks.
 - Blocks support type/intent, instructions, movements, targets and optional timing/rest/round metadata.
 - Support AMRAP, EMOM, For Time, Tabata, intervals, rounds, sets/reps and chipper.
-- Support RX, Scaled and Beginner variants.
+- Support RX, Scaled and RX+ variants for new programming; retain historical Beginner prescriptions unchanged.
 - Coaches save drafts, create templates, duplicate workouts and arrange a weekly calendar.
 - Validation prevents invalid workouts from being published.
 

@@ -33,3 +33,9 @@ The browser flow uses OIDC state, nonce, and PKCE. The bearer token is stored on
 Choose Coach to create an exercise, create a structured workout draft, and publish a dated immutable snapshot. Choose Athlete to view the selected date's published workouts, submit a typed result linked to its publication, and review history and comparable personal bests. Actions call the authenticated API and do not write to the fictional demo.
 
 The demo at **Explore the demo** remains isolated from the API and uses sample Northline data only.
+
+## Structured workout editor (WOD-20)
+
+Coaches can reopen saved server drafts, edit ordered sections and movements, and save before explicitly publishing a snapshot. Setting a date does not publish a draft. The library lets coaches create missing movements. Save a named benchmark workout as a draft, then insert an independent copy through the editor benchmark selector. Day layouts remain reusable outlines.
+
+Prescriptions support Scaled, RX and RX+, grouped sets, explicit targets and loads, variant movement choices and timing, and unscored rest/notes. Percentage loads display the prescribed percentage of the matching movement's 1RM; athlete-specific calculations are deferred to WOD-67. Existing Beginner data is preserved.

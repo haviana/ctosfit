@@ -1,8 +1,8 @@
-type NumberFieldKey =
+export type NumberFieldKey =
   | "durationSeconds" | "intervalSeconds" | "intervalCount"
   | "workSeconds" | "restSeconds" | "rounds" | "sets" | "timeCapSeconds";
 
-type NumberField = {
+export type NumberField = {
   key: NumberFieldKey;
   label: string;
   optional?: boolean;
@@ -17,6 +17,8 @@ const workRest: NumberField[] = [
 ];
 
 export const workoutFormats = {
+  NOTES: { label: "Notes", fields: [] },
+  REST: { label: "Rest", fields: [{ key: "durationSeconds", label: "Rest duration (seconds)" }] },
   FOR_TIME: { label: "For Time", fields: [{ ...timeCap, defaultValue: 600 }] },
   AMRAP: { label: "AMRAP", fields: [{ key: "durationSeconds", label: "Duration (seconds)", defaultValue: 600 }] },
   EMOM: {
@@ -40,8 +42,10 @@ export type WorkoutFormatKind = keyof typeof workoutFormats;
 export type WorkoutFormat = { kind: WorkoutFormatKind } & Partial<Record<NumberFieldKey, number | null>>;
 export type PartnerMode = "SHARED_WORK" | "SYNCHRONIZED";
 
-export type MovementTarget = { kind: string; value: string; unit?: string | null };
-export type Movement = { exerciseId: string; movementName: string; variants: Record<string, MovementTarget[]> };
+export type MovementTarget = { kind: string; value: string; unit?: string | null; exerciseId?: string | null; femaleValue?: string | null };
+export type SetGroup = { id: string; sets: number; targets: MovementTarget[]; restSeconds?: number | null };
+export type VariantDetail = { exerciseId: string; movementName: string; notes?: string | null; setGroups: SetGroup[] };
+export type Movement = { exerciseId: string; movementName: string; variants: Record<string, MovementTarget[]>; variantDetails?: Record<string, VariantDetail> };
 export type WorkoutBlock = {
   id: string;
   title: string;
@@ -50,6 +54,12 @@ export type WorkoutBlock = {
   movements: Movement[];
   instructions?: string | null;
   partnerMode?: PartnerMode | null;
+  scoreType?: string | null;
+  variantFormats?: Record<string, WorkoutFormat>;
+  benchmarkId?: string | null;
+  benchmarkName?: string | null;
+  timeCapSeconds?: number | null;
+  timeSlot?: string | null;
 };
 
 export function WorkoutFormatFields({ kind }: { kind: WorkoutFormatKind }) {
@@ -99,7 +109,8 @@ export function readResultMetricId(form: FormData, movements: Movement[]): strin
   return selected;
 }
 
-function targetLabel(target: MovementTarget) {
+export function targetLabel(target: MovementTarget) {
+  if (target.kind === "PERCENTAGE_1RM") return `${target.value}% of this exercise’s 1RM`;
   const units: Record<string, string> = {
     REPETITIONS: "reps",
     DURATION: "s",
@@ -110,7 +121,7 @@ function targetLabel(target: MovementTarget) {
     KILOMETERS: "km",
   };
   const unit = target.unit ?? target.kind;
-  return `${target.value} ${units[unit] ?? unit.toLowerCase()}`;
+  return target.femaleValue ? `Men: ${target.value} / Women: ${target.femaleValue} ${units[unit] ?? unit.toLowerCase()}` : `${target.value} ${units[unit] ?? unit.toLowerCase()}`;
 }
 
 export function BlockPrescription({ block }: { block: WorkoutBlock }) {
@@ -127,12 +138,15 @@ export function BlockPrescription({ block }: { block: WorkoutBlock }) {
     {definition && <p><strong>{definition.label}</strong>{details.length > 0 && ` · ${details.join(" · ")}`}</p>}
     {block.partnerMode === "SHARED_WORK" && <p>In pairs · Split the prescribed work</p>}
     {block.partnerMode === "SYNCHRONIZED" && <p>In pairs · Perform the prescribed work in sync</p>}
+    {block.scoreType === "NONE" && <p>Unscored</p>}
+    {block.benchmarkName && <p>Benchmark: {block.benchmarkName}</p>}
+    {Object.entries(block.variantFormats ?? {}).map(([variant, format]) => <p key={variant}>{variant}: {format.kind} {Object.entries(format).filter(([key, value]) => key !== "kind" && value != null).map(([key, value]) => `${key}: ${value}`).join(" · ")}</p>)}
     {block.instructions && <p>{block.instructions}</p>}
     <ol>
       {block.movements.map((move, index) => <li key={`${move.exerciseId}-${index}`}>
         <strong>{move.movementName}</strong>
         {Object.entries(move.variants).map(([variant, targets]) =>
-          <div key={variant}>{variant}: {targets.map(targetLabel).join(" + ")}</div>)}
+          <div key={variant}>{variant === "RX_PLUS" ? "RX+" : variant}: {move.variantDetails?.[variant] ? <><strong>{move.variantDetails[variant].movementName}</strong>{move.variantDetails[variant].setGroups.map(group => <p key={group.id}>{group.sets} × {group.targets.map(targetLabel).join(" + ")}{group.restSeconds ? ` · Rest ${group.restSeconds}s after group` : ""}</p>)}{move.variantDetails[variant].notes}</> : targets.map(targetLabel).join(" + ")}</div>)}
       </li>)}
     </ol>
   </section>;

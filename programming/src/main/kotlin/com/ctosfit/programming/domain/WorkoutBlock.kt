@@ -4,6 +4,7 @@ import java.util.Collections
 
 enum class BlockIntent {
     WARM_UP,
+    COOLDOWN,
     STRENGTH,
     CONDITIONING,
     SKILL,
@@ -11,6 +12,7 @@ enum class BlockIntent {
 }
 
 sealed interface WorkoutFormat {
+    data class Rest(val durationSeconds: Int) : WorkoutFormat { init { require(durationSeconds in 1..86400) } }
     data class Amrap(val durationSeconds: Int) : WorkoutFormat {
         init {
             require(durationSeconds > 0) { "AMRAP duration must be greater than zero" }
@@ -70,6 +72,8 @@ enum class PartnerMode {
     SYNCHRONIZED,
 }
 
+enum class BlockScoreType { NONE, TIME, ROUNDS_AND_REPS, LOAD }
+
 class WorkoutBlock(
     val id: WorkoutBlockId,
     val title: String,
@@ -80,11 +84,20 @@ class WorkoutBlock(
     val partnerMode: PartnerMode? = null,
     val timeCapSeconds: Int? = null,
     val timeSlot: String? = null,
+    val scoreType: BlockScoreType? = null,
+    variantFormats: Map<PrescriptionVariant, WorkoutFormat> = emptyMap(),
+    val benchmarkId: String? = null,
+    val benchmarkName: String? = null,
 ) {
+    val variantFormats = Collections.unmodifiableMap(variantFormats.toMap())
     val movements: List<MovementPrescription> =
         Collections.unmodifiableList(movements.map(MovementPrescription::snapshotCopy))
 
+    val isUnscored: Boolean get() = scoreType == BlockScoreType.NONE || format is WorkoutFormat.Rest || format is WorkoutFormat.Notes || intent == BlockIntent.WARM_UP || intent == BlockIntent.COOLDOWN
     init {
+        require(!isUnscored || scoreType == null || scoreType == BlockScoreType.NONE) { "This section is unscored" }
+        require(format !is WorkoutFormat.Rest || variantFormats.values.all { it is WorkoutFormat.Rest }) { "Rest variants must remain rest" }
+        require(format !is WorkoutFormat.Rest || scoreType == null || scoreType == BlockScoreType.NONE) { "Rest is unscored" }
         require(title.isNotBlank()) { "Workout block title must not be blank" }
         require(title.length <= 80) { "Workout section name must be 80 characters or fewer" }
         require(timeCapSeconds == null || timeCapSeconds in 1..86_400) { "Time cap must be between 1 second and 24 hours" }
@@ -94,5 +107,5 @@ class WorkoutBlock(
     }
 
     internal fun snapshotCopy(): WorkoutBlock =
-        WorkoutBlock(id, title, intent, format, movements, instructions, partnerMode, timeCapSeconds, timeSlot)
+        WorkoutBlock(id, title, intent, format, movements, instructions, partnerMode, timeCapSeconds, timeSlot, scoreType, variantFormats, benchmarkId, benchmarkName)
 }

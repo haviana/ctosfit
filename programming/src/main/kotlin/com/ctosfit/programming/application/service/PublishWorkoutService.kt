@@ -2,6 +2,7 @@ package com.ctosfit.programming.application.service
 
 import com.ctosfit.programming.application.port.`in`.PublishWorkout
 import com.ctosfit.programming.application.port.out.BoxRoster
+import com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog
 import com.ctosfit.programming.application.port.out.CurrentCoachContextProvider
 import com.ctosfit.programming.application.port.out.WorkoutDraftRepository
 import com.ctosfit.programming.application.port.out.WorkoutPublicationRepository
@@ -19,6 +20,7 @@ class PublishWorkoutService(
     private val currentCoachContextProvider: CurrentCoachContextProvider,
     private val boxRoster: BoxRoster,
     private val clock: Clock = Clock.systemUTC(),
+    private val exerciseCatalog: WorkoutExerciseCatalog = WorkoutExerciseCatalog {},
 ) : PublishWorkout {
     override fun publish(workoutId: WorkoutId, scheduledFor: LocalDate): WorkoutPublication {
         val context = currentCoachContextProvider.currentCoachContext()
@@ -30,6 +32,7 @@ class PublishWorkoutService(
                 "Every assigned athlete must be an active athlete in this box"
             }
         }
+        exerciseCatalog.validate(draft.blocks)
         val publication = draft.publish(
             publicationId = PublicationId(UUID.randomUUID().toString()),
             scheduledFor = scheduledFor,

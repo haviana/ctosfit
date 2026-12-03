@@ -226,18 +226,13 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
         ).andExpect(status().isNotFound)
         assertEquals(0, count("SELECT count(*) FROM workout_publications WHERE id = ?", guessed))
 
-        val foreignDraft = createDraft(COACH_BOTH, BOX_A, "Foreign movement", southExercise)
         mockMvc.perform(
-            post("/api/coaches/workouts/{id}/publish", foreignDraft.workoutId)
-                .with(coach(COACH_BOTH))
-                .header(BOX_HEADER, BOX_A.toString())
+            post("/api/coaches/workouts")
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"scheduledFor":"2026-11-25"}"""),
+                .content("""{"title":"Foreign movement","blocks":[${blockBody(southExercise, "Metcon")}]}"""),
         ).andExpect(status().isBadRequest)
-        assertEquals(
-            0,
-            count("SELECT count(*) FROM workout_publications WHERE workout_id = ?", UUID.fromString(foreignDraft.workoutId)),
-        )
+        assertEquals(0, count("SELECT count(*) FROM workout_drafts WHERE title = ?", "Foreign movement"))
         assertEquals(BOX_B, exerciseBox(southExercise))
     }
 
@@ -585,6 +580,116 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
         )
         assertEquals(true, legacyShape)
     }
+
+    @Test
+    fun `structured editor reopens drafts and preserves published set groups and variants`() {
+        val exercise = createExercise(COACH_BOTH, BOX_A, "Back squat")
+        val substitute = createExercise(COACH_BOTH, BOX_A, "Front squat")
+        val draft = createDraft(COACH_BOTH, BOX_A, "Strength", exercise)
+        val payload = editorBody(exercise, substitute)
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk)
+        mockMvc.perform(get("/api/coaches/workouts").with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isOk).andExpect(jsonPath("$[*].id", hasItem(draft.workoutId)))
+        mockMvc.perform(get("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.blocks[0].movements[0].variants.RX_PLUS[1].femaleValue").value("45"))
+            .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.SCALED.exerciseId").value(substitute))
+            .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.RX.setGroups[0].sets").value(2))
+            .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.RX.setGroups[0].targets[1].exerciseId").value(exercise))
+            .andExpect(jsonPath("$.blocks[1].scoreType").value("NONE"))
+        mockMvc.perform(get("/api/athletes/workouts").param("date", "2026-11-24")
+            .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isOk).andExpect(jsonPath("$[0]").doesNotExist())
+        val published = mockMvc.perform(post("/api/coaches/workouts/{id}/publish", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content("""{"scheduledFor":"2026-11-24"}"""))
+            .andExpect(status().isOk).andReturn().response.contentAsString
+        val publicationId = extractId(published)
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"sets\":2", "\"sets\":3")))
+            .andExpect(status().isOk)
+        val snapshot = mockMvc.perform(get("/api/athletes/publications/{id}", publicationId)
+            .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isOk).andReturn().response.contentAsString
+        assertEquals(published, snapshot)
+    }
+
+    @Test
+    fun `full editor writes reject foreign nested exercise references and unauthorized draft access`() {
+        val local = createExercise(COACH_BOTH, BOX_A, "Local squat")
+        val foreign = createExercise(COACH_BOTH, BOX_B, "Foreign squat")
+        val draft = createDraft(COACH_BOTH, BOX_A, "Protected", local)
+        val before = draftContent(draft.workoutId)
+        listOf(editorBody(local, foreign), editorBody(local, local, foreign)).forEach { payload ->
+            mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isBadRequest)
+            assertEquals(before, draftContent(draft.workoutId))
+        }
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_B.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(editorBody(foreign, foreign)))
+            .andExpect(status().isNotFound)
+        mockMvc.perform(get("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_B.toString())).andExpect(status().isNotFound)
+        mockMvc.perform(get("/api/coaches/workouts").with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_B.toString()))
+            .andExpect(status().isOk).andExpect(jsonPath("$[*].id", not(hasItem(draft.workoutId))))
+        mockMvc.perform(get("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString())).andExpect(status().isForbidden)
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(athlete(ATHLETE_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(editorBody(local, local))).andExpect(status().isForbidden)
+        assertEquals(before, draftContent(draft.workoutId))
+    }
+
+    @Test
+    fun `editor saves reject stale versions and roll back invalid audience changes`() {
+        val exercise = createExercise(COACH_BOTH, BOX_A, "Editor deadlift")
+        val draft = createDraft(COACH_BOTH, BOX_A, "Original", exercise)
+        val before = draftContent(draft.workoutId)
+        val payload = editorBody(exercise, exercise)
+        val invalidAudience = payload.replaceFirst(
+            "{",
+            """{"audience":{"visibility":"PRIVATE","athleteIds":["${UUID.randomUUID()}"]},""",
+        )
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(invalidAudience))
+            .andExpect(status().isBadRequest)
+        assertEquals(before, draftContent(draft.workoutId))
+
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk)
+        val saved = draftContent(draft.workoutId)
+        mockMvc.perform(put("/api/coaches/workouts/{id}", draft.workoutId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content(payload.replaceFirst("{", """{"expectedVersion":1,""")))
+            .andExpect(status().isConflict)
+        assertEquals(saved, draftContent(draft.workoutId))
+    }
+
+    private fun editorBody(exercise: String, substitute: String, reference: String = exercise) = """
+        {"title":"Structured strength","blocks":[
+          {"title":"Squats","intent":"STRENGTH","format":{"kind":"SETS_AND_REPS","sets":5},"scoreType":"LOAD",
+           "movements":[{"exerciseId":"$exercise","movementName":"Back squat",
+             "variants":{"RX":[{"kind":"REPETITIONS","value":"5"}],"SCALED":[{"kind":"REPETITIONS","value":"5"}],
+               "RX_PLUS":[{"kind":"REPETITIONS","value":"5"},{"kind":"LOAD","value":"60","femaleValue":"45","unit":"KILOGRAMS"}],
+               "BEGINNER":[{"kind":"REPETITIONS","value":"3"}]},
+             "variantDetails":{"RX":{"exerciseId":"$exercise","movementName":"Back squat","setGroups":[
+               {"id":"first","sets":2,"restSeconds":60,"targets":[{"kind":"REPETITIONS","value":"5"},{"kind":"PERCENTAGE_1RM","value":"60","exerciseId":"$reference"}]},
+               {"id":"second","sets":2,"targets":[{"kind":"REPETITIONS","value":"5"},{"kind":"PERCENTAGE_1RM","value":"70","exerciseId":"$exercise"}]},
+               {"id":"third","sets":1,"targets":[{"kind":"REPETITIONS","value":"3"},{"kind":"PERCENTAGE_1RM","value":"80","exerciseId":"$exercise"}]}]},
+               "SCALED":{"exerciseId":"$substitute","movementName":"Front squat","notes":"Controlled tempo","setGroups":[{"id":"scaled","sets":1,"targets":[{"kind":"REPETITIONS","value":"5"}]}]}}}]},
+          {"title":"Recovery","intent":"ACCESSORY","format":{"kind":"REST","durationSeconds":90},"scoreType":"NONE","movements":[]}
+        ]}
+    """.trimIndent()
 
     @Test
     fun `legacy individual draft keeps identical JSON on a same-version save`() {

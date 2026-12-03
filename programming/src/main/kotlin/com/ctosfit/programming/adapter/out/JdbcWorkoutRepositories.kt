@@ -4,6 +4,9 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import com.ctosfit.programming.application.port.out.WorkoutDraftRepository
 import com.ctosfit.programming.application.port.out.WorkoutPublicationRepository
 import java.time.LocalDate
+import com.ctosfit.programming.domain.SetGroup
+import com.ctosfit.programming.domain.VariantPrescription
+import com.ctosfit.programming.domain.BlockScoreType
 import com.ctosfit.programming.domain.BlockIntent
 import com.ctosfit.programming.domain.BoxId
 import com.ctosfit.programming.domain.CoachId
@@ -39,6 +42,14 @@ class JdbcWorkoutRepositories(
     private val dataSource: DataSource,
 ) : WorkoutDraftRepository, WorkoutPublicationRepository {
     private val mapper = jacksonObjectMapper()
+
+    override fun findByBox(boxId: BoxId): List<WorkoutDraft> = dataSource.connection.use { connection ->
+        connection.prepareStatement("SELECT id, box_id, title, version, content_json, visibility FROM workout_drafts WHERE box_id = ? ORDER BY updated_at DESC, id").use { statement ->
+            statement.setObject(1, uuid(boxId.value))
+            val drafts = statement.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.toDraft(emptySet())) } }
+            drafts.map { it.withAudience(athleteIds(connection, "workout_draft_assignments", "workout_id", boxId, it.id.value)) }
+        }
+    }
 
     override fun findByBoxAndId(boxId: BoxId, workoutId: WorkoutId): WorkoutDraft? =
         dataSource.connection.use { connection ->
@@ -76,7 +87,7 @@ class JdbcWorkoutRepositories(
     override fun saveAudience(boxId: BoxId, workoutId: WorkoutId, audience: WorkoutAudience) {
         dataSource.connection.use { connection ->
             val previousAutoCommit = connection.autoCommit
-            connection.autoCommit = false
+            if (previousAutoCommit) connection.autoCommit = false
             try {
                 val updated = connection.prepareStatement(
                     "UPDATE workout_drafts SET visibility = ?, updated_at = CURRENT_TIMESTAMP WHERE box_id = ? AND id = ?",
@@ -95,12 +106,12 @@ class JdbcWorkoutRepositories(
                     statement.executeUpdate()
                 }
                 insertAthletes(connection, "workout_draft_assignments", "workout_id", boxId, workoutId.value, audience.athleteIds)
-                connection.commit()
+                if (previousAutoCommit) connection.commit()
             } catch (exception: Exception) {
-                connection.rollback()
+                if (previousAutoCommit) connection.rollback()
                 throw exception
             } finally {
-                connection.autoCommit = previousAutoCommit
+                if (previousAutoCommit) connection.autoCommit = true
             }
         }
     }
@@ -231,7 +242,7 @@ class JdbcWorkoutRepositories(
         }
 
     private fun insertPublicationMetrics(connection: Connection, publication: WorkoutPublication) {
-        val metrics = publication.blocks.flatMap { block -> block.movements.map { it.exerciseId.value } }.toSet()
+        val metrics = publication.blocks.filterNot { it.isUnscored }.flatMap { block -> block.movements.flatMap { listOf(it.exerciseId.value) + it.variantDetails.values.map { detail -> detail.exerciseId.value } } }.toSet()
         connection.prepareStatement(
             "INSERT INTO publication_metrics (box_id, publication_id, metric_id) VALUES (?, ?, ?)",
         ).use { statement ->
@@ -246,7 +257,7 @@ class JdbcWorkoutRepositories(
     }
 
     private fun insertPublicationPrescriptions(connection: Connection, publication: WorkoutPublication) {
-        val movements = publication.blocks.flatMap { it.movements }
+        val movements = publication.blocks.filterNot { it.isUnscored }.flatMap { it.movements }
         val prescriptionIds = PrescriptionVariant.entries
             .filter { variant -> movements.isNotEmpty() && movements.all { variant in it.variants } }
             .map { it.name }
@@ -380,6 +391,14 @@ private data class WorkoutBlockDocument(
     val timeCapSeconds: Int? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val timeSlot: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val scoreType: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val variantFormats: Map<String, WorkoutFormatDocument> = emptyMap(),
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val benchmarkId: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val benchmarkName: String? = null,
 ) {
     fun toDomain() = WorkoutBlock(
         id = WorkoutBlockId(id),
@@ -391,6 +410,9 @@ private data class WorkoutBlockDocument(
         partnerMode = partnerMode,
         timeCapSeconds = timeCapSeconds,
         timeSlot = timeSlot,
+        scoreType = scoreType?.let { BlockScoreType.valueOf(it) },
+        variantFormats = variantFormats.mapKeys { PrescriptionVariant.valueOf(it.key) }.mapValues { it.value.toDomain() },
+        benchmarkId = benchmarkId, benchmarkName = benchmarkName,
     )
 
     companion object {
@@ -404,6 +426,9 @@ private data class WorkoutBlockDocument(
             partnerMode = block.partnerMode,
             timeCapSeconds = block.timeCapSeconds,
             timeSlot = block.timeSlot,
+            scoreType = block.scoreType?.name,
+            variantFormats = block.variantFormats.mapKeys { it.key.name }.mapValues { WorkoutFormatDocument.from(it.value) },
+            benchmarkId = block.benchmarkId, benchmarkName = block.benchmarkName,
         )
     }
 }
@@ -420,6 +445,7 @@ private data class WorkoutFormatDocument(
     val timeCapSeconds: Int? = null,
 ) {
     fun toDomain(): WorkoutFormat = when (kind) {
+        "REST" -> WorkoutFormat.Rest(requireNotNull(durationSeconds))
         "AMRAP" -> WorkoutFormat.Amrap(requireNotNull(durationSeconds))
         "EMOM" -> WorkoutFormat.Emom(requireNotNull(intervalSeconds), requireNotNull(intervalCount))
         "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds)
@@ -438,6 +464,7 @@ private data class WorkoutFormatDocument(
 
     companion object {
         fun from(format: WorkoutFormat): WorkoutFormatDocument = when (format) {
+            is WorkoutFormat.Rest -> WorkoutFormatDocument("REST", durationSeconds = format.durationSeconds)
             is WorkoutFormat.Amrap -> WorkoutFormatDocument("AMRAP", durationSeconds = format.durationSeconds)
             is WorkoutFormat.Emom -> WorkoutFormatDocument(
                 "EMOM", intervalSeconds = format.intervalSeconds, intervalCount = format.intervalCount,
@@ -463,12 +490,15 @@ private data class MovementDocument(
     val exerciseId: String,
     val movementName: String,
     val variants: Map<String, List<MovementTargetDocument>>,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val variantDetails: Map<String, VariantDetailsDocument> = emptyMap(),
 ) {
     fun toDomain() = MovementPrescription(
         exerciseId = ExerciseId(exerciseId),
         movementName = movementName,
         variants = variants.mapKeys { (variant, _) -> PrescriptionVariant.valueOf(variant) }
             .mapValues { (_, targets) -> targets.map(MovementTargetDocument::toDomain) },
+        variantDetails = variantDetails.mapKeys { PrescriptionVariant.valueOf(it.key) }.mapValues { it.value.toDomain() },
     )
 
     companion object {
@@ -477,6 +507,7 @@ private data class MovementDocument(
             movementName = movement.movementName,
             variants = movement.variants.mapKeys { (variant, _) -> variant.name }
                 .mapValues { (_, targets) -> targets.map(MovementTargetDocument::from) },
+            variantDetails = movement.variantDetails.mapKeys { it.key.name }.mapValues { VariantDetailsDocument.from(it.value) },
         )
     }
 }
@@ -485,10 +516,15 @@ private data class MovementTargetDocument(
     val kind: String,
     val value: String,
     val unit: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val femaleValue: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val exerciseId: String? = null,
 ) {
     fun toDomain(): MovementTarget = when (kind) {
+        "PERCENTAGE_1RM" -> MovementTarget.Percentage1Rm(BigDecimal(value), ExerciseId(requireNotNull(exerciseId)))
         "REPETITIONS" -> MovementTarget.Repetitions(value.toInt())
-        "LOAD" -> MovementTarget.Load(BigDecimal(value), MovementUnit.valueOf(requireNotNull(unit)))
+        "LOAD" -> MovementTarget.Load(BigDecimal(value), MovementUnit.valueOf(requireNotNull(unit)), femaleValue?.let(::BigDecimal))
         "DISTANCE" -> MovementTarget.Distance(BigDecimal(value), MovementUnit.valueOf(requireNotNull(unit)))
         "DURATION" -> MovementTarget.Duration(value.toInt())
         "CALORIES" -> MovementTarget.Calories(value.toInt())
@@ -497,11 +533,21 @@ private data class MovementTargetDocument(
 
     companion object {
         fun from(target: MovementTarget): MovementTargetDocument = when (target) {
+            is MovementTarget.Percentage1Rm -> MovementTargetDocument("PERCENTAGE_1RM", target.percentage.toPlainString(), exerciseId = target.exerciseId.value)
             is MovementTarget.Repetitions -> MovementTargetDocument("REPETITIONS", target.count.toString())
-            is MovementTarget.Load -> MovementTargetDocument("LOAD", target.amount.toPlainString(), target.unit.name)
+            is MovementTarget.Load -> MovementTargetDocument("LOAD", target.amount.toPlainString(), target.unit.name, femaleValue = target.femaleValue?.toPlainString())
             is MovementTarget.Distance -> MovementTargetDocument("DISTANCE", target.amount.toPlainString(), target.unit.name)
             is MovementTarget.Duration -> MovementTargetDocument("DURATION", target.seconds.toString())
             is MovementTarget.Calories -> MovementTargetDocument("CALORIES", target.count.toString())
         }
     }
+}
+
+private data class SetGroupDocument(val id: String, val sets: Int, val targets: List<MovementTargetDocument>, val restSeconds: Int? = null) {
+    fun toDomain() = SetGroup(id, sets, targets.map { it.toDomain() }, restSeconds)
+    companion object { fun from(group: SetGroup) = SetGroupDocument(group.id, group.sets, group.targets.map { MovementTargetDocument.from(it) }, group.restSeconds) }
+}
+private data class VariantDetailsDocument(val exerciseId: String, val movementName: String, val notes: String? = null, val setGroups: List<SetGroupDocument>) {
+    fun toDomain() = VariantPrescription(ExerciseId(exerciseId), movementName, notes, setGroups.map { it.toDomain() })
+    companion object { fun from(value: VariantPrescription) = VariantDetailsDocument(value.exerciseId.value, value.movementName, value.notes, value.setGroups.map { SetGroupDocument.from(it) }) }
 }

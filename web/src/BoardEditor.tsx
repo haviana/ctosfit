@@ -5,8 +5,10 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  type BoardSection, type LibraryMovement, applyBoardDrag, filterMovements, movementCategories, sectionFormats,
+  type BoardSection, type BoardMovement, type LibraryMovement, applyBoardDrag, filterMovements, movementCategories, sectionFormats, editorVariants, newEditorId, moveItem,
 } from "./board-model";
+
+import { workoutFormats, type WorkoutFormat, type NumberField, type MovementTarget, type VariantDetail, BlockPrescription } from "./workout-prescription";
 
 type BoardEditorProps = {
   library: LibraryMovement[];
@@ -46,9 +48,10 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   function addSection() {
     props.onChange([...props.sections, {
-      id: `section-${Date.now()}`,
+      id: newEditorId(),
       name: "New section",
       format: "FOR_TIME",
+      scoreType: "TIME",
       timeCapSeconds: "",
       timeSlot: "",
       movements: [],
@@ -89,7 +92,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         </fieldset>}
         <SortableContext items={props.sections.map(section => section.id)} strategy={verticalListSortingStrategy}>
           <ol className="section-list">
-            {props.sections.map((section, index) => <SectionCard key={section.id} section={section} index={index} onChange={next => {
+            {props.sections.map((section, index) => <SectionCard key={section.id} section={section} index={index} library={props.library} onChange={next => {
               props.onChange(props.sections.map(item => item.id === section.id ? next : item));
             }} onRemove={() => props.onChange(props.sections.filter(item => item.id !== section.id))} />)}
           </ol>
@@ -119,8 +122,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   </div>;
 }
 
-function SectionCard({ section, index, onChange, onRemove }: {
-  section: BoardSection; index: number; onChange: (section: BoardSection) => void; onRemove: () => void;
+function SectionCard({ section, index, library, onChange, onRemove }: {
+  section: BoardSection; index: number; library: LibraryMovement[]; onChange: (section: BoardSection) => void; onRemove: () => void;
 }) {
   const sortable = useSortable({ id: section.id });
   const droppable = useDroppable({ id: section.id });
@@ -137,16 +140,22 @@ function SectionCard({ section, index, onChange, onRemove }: {
     </div>
     <div className="section-card-meta">
       <label>Format
-        <select value={section.format} onChange={event => onChange({ ...section, format: event.target.value })}>
+        <select value={section.format} onChange={event => onChange({ ...section, format: event.target.value, formatDetails: { kind: event.target.value as WorkoutFormat["kind"] }, variantFormats: {}, scoreType: ["REST", "NOTES"].includes(event.target.value) ? "NONE" : section.scoreType })}>
           {sectionFormats.map(format => <option key={format.id} value={format.id}>{format.label}</option>)}
         </select>
       </label>
       <label>Time cap (seconds)<input inputMode="numeric" value={section.timeCapSeconds} onChange={event => onChange({ ...section, timeCapSeconds: event.target.value })} /></label>
       <label>Time slot<input value={section.timeSlot} onChange={event => onChange({ ...section, timeSlot: event.target.value })} maxLength={40} placeholder="06:00" /></label>
     </div>
+    <label>Purpose<select value={section.intent ?? "ACCESSORY"} onChange={event => onChange({ ...section, intent: event.target.value, scoreType: ["WARM_UP", "COOLDOWN"].includes(event.target.value) ? "NONE" : section.scoreType })}>{["WARM_UP", "STRENGTH", "SKILL", "CONDITIONING", "COOLDOWN", "ACCESSORY"].map(intent => <option key={intent}>{intent}</option>)}</select></label>
+    <label>Score<select value={section.scoreType ?? "NONE"} disabled={["NOTES", "REST"].includes(section.format)} onChange={event => onChange({ ...section, scoreType: event.target.value })}>{["NONE", "TIME", "ROUNDS_AND_REPS", "LOAD"].map(type => <option key={type}>{type}</option>)}</select></label>
+    <label>Coaching notes<textarea value={section.instructions ?? ""} onChange={event => onChange({ ...section, instructions: event.target.value })} /></label>
+    <FormatEditor format={section.formatDetails ?? { kind: section.format as WorkoutFormat["kind"] }} onChange={formatDetails => onChange({ ...section, formatDetails })} />
+    <details><summary>Variant timing and rest</summary>{editorVariants.map(variant => <fieldset key={variant}><legend>{variant === "RX_PLUS" ? "RX+" : variant}</legend><label><input type="checkbox" checked={!!section.variantFormats?.[variant]} onChange={event => { const variantFormats = { ...section.variantFormats }; if (event.target.checked) variantFormats[variant] = structuredClone(section.formatDetails ?? { kind: section.format as WorkoutFormat["kind"] }); else delete variantFormats[variant]; onChange({ ...section, variantFormats }); }} />Use separate timing</label>{section.variantFormats?.[variant] && <FormatEditor format={section.variantFormats[variant]} onChange={format => onChange({ ...section, variantFormats: { ...section.variantFormats, [variant]: format } })} />}</fieldset>)}</details>
+    <label>Add movement<select value="" onChange={event => { const selected = library.find(item => item.id === event.target.value); if (selected) onChange({ ...section, movements: [...section.movements, { id: newEditorId(), exerciseId: selected.id, name: selected.name }] }); }}><option value="">Choose from library</option>{library.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     <SortableContext items={section.movements.map(movement => movement.id)} strategy={verticalListSortingStrategy}>
       <ul className="movement-list">
-        {section.movements.map(movement => <MovementRow key={movement.id} movement={movement} onRemove={() => onChange({
+        {section.movements.map(movement => <MovementRow key={movement.id} movement={movement} library={library} onChange={next => onChange({ ...section, movements: section.movements.map(item => item.id === movement.id ? next : item) })} onRemove={() => onChange({
           ...section, movements: section.movements.filter(item => item.id !== movement.id),
         })} />)}
       </ul>
@@ -155,14 +164,41 @@ function SectionCard({ section, index, onChange, onRemove }: {
   </li>;
 }
 
-function MovementRow({ movement, onRemove }: { movement: { id: string; name: string }; onRemove: () => void }) {
+function FormatEditor({ format, onChange }: { format: WorkoutFormat; onChange: (format: WorkoutFormat) => void }) {
+  const fields: NumberField[] = workoutFormats[format.kind]?.fields ?? [];
+  return <div className="section-card-meta">{fields.map(field => <label key={field.key}>{field.label}<input type="number" min="1" step="1" value={format[field.key] ?? ""} onChange={event => onChange({ ...format, [field.key]: event.target.value === "" ? null : Number(event.target.value) })} /></label>)}</div>;
+}
+
+function MovementRow({ movement, library, onChange, onRemove }: { movement: BoardMovement; library: LibraryMovement[]; onChange: (movement: BoardMovement) => void; onRemove: () => void }) {
   const sortable = useSortable({ id: movement.id });
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
-  return <li ref={sortable.setNodeRef} style={style} className="movement-row">
-    <button type="button" className="drag-handle" aria-label={`Reorder ${movement.name}`} {...sortable.attributes} {...sortable.listeners}>::</button>
-    <span>{movement.name}</span>
-    <button type="button" className="text-button" onClick={onRemove}>Remove</button>
+  function update(variant: string, detail: VariantDetail) {
+    onChange({ ...movement, variants: { ...movement.variants, [variant]: detail.setGroups.flatMap(group => group.targets) }, variantDetails: { ...movement.variantDetails, [variant]: detail } });
+  }
+  return <li ref={sortable.setNodeRef} style={style} className="movement-editor">
+    <div className="movement-row"><button type="button" className="drag-handle" aria-label={`Reorder ${movement.name}`} {...sortable.attributes} {...sortable.listeners}>::</button><strong>{movement.name}</strong><button type="button" className="text-button" onClick={onRemove}>Remove</button></div>
+    <div className="variant-editor-grid">{[...editorVariants, ...Object.keys(movement.variants ?? {}).filter(key => !editorVariants.includes(key as typeof editorVariants[number]))].map(variant => {
+      const detail = movement.variantDetails?.[variant] ?? { exerciseId: movement.exerciseId, movementName: movement.name, setGroups: [{ id: `${movement.id}-${variant}`, sets: 1, targets: movement.variants?.[variant] ?? [{ kind: "REPETITIONS", value: "1" }] }] };
+      return <fieldset key={variant}><legend>{variant === "RX_PLUS" ? "RX+" : variant}{variant === "BEGINNER" ? " (legacy)" : ""}</legend>
+        {!movement.variants?.[variant] && <button type="button" onClick={() => update(variant, detail)}>Configure {variant === "RX_PLUS" ? "RX+" : variant}</button>}
+        <label>Movement<select value={detail.exerciseId} onChange={event => { const chosen = library.find(item => item.id === event.target.value); if (chosen) update(variant, { ...detail, exerciseId: chosen.id, movementName: chosen.name, setGroups: detail.setGroups.map(group => ({ ...group, targets: group.targets.map(target => target.kind === "PERCENTAGE_1RM" ? { ...target, exerciseId: chosen.id } : target) })) }); }}><option value={detail.exerciseId}>{detail.movementName}</option>{library.filter(item => item.id !== detail.exerciseId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Variant notes<textarea value={detail.notes ?? ""} onChange={event => update(variant, { ...detail, notes: event.target.value })} /></label>
+        {detail.setGroups.map((group, index) => <fieldset key={group.id}><legend>Group {index + 1}</legend><label>Sets<input type="number" min="1" value={group.sets} onChange={event => update(variant, { ...detail, setGroups: detail.setGroups.map(item => item.id === group.id ? { ...item, sets: Number(event.target.value) } : item) })} /></label>
+          {group.targets.map((target, targetIndex) => <TargetEditor key={targetIndex} target={target} exerciseId={detail.exerciseId} onChange={next => update(variant, { ...detail, setGroups: detail.setGroups.map(item => item.id === group.id ? { ...item, targets: item.targets.map((value, i) => i === targetIndex ? next : value) } : item) })} onRemove={() => update(variant, { ...detail, setGroups: detail.setGroups.map(item => item.id === group.id ? { ...item, targets: item.targets.filter((_, i) => i !== targetIndex) } : item) })} />)}
+          <button type="button" onClick={() => update(variant, { ...detail, setGroups: detail.setGroups.map(item => item.id === group.id ? { ...item, targets: [...item.targets, { kind: "LOAD", value: "1", unit: "KILOGRAMS" }] } : item) })}>Add target or load</button>
+          <label>Rest after group (seconds)<input type="number" min="1" value={group.restSeconds ?? ""} onChange={event => update(variant, { ...detail, setGroups: detail.setGroups.map(item => item.id === group.id ? { ...item, restSeconds: event.target.value ? Number(event.target.value) : null } : item) })} /></label>
+          <button type="button" disabled={index === 0} onClick={() => update(variant, { ...detail, setGroups: moveItem(detail.setGroups, index, -1) })}>Move group up</button><button type="button" disabled={index === detail.setGroups.length - 1} onClick={() => update(variant, { ...detail, setGroups: moveItem(detail.setGroups, index, 1) })}>Move group down</button><button type="button" disabled={detail.setGroups.length === 1} onClick={() => update(variant, { ...detail, setGroups: detail.setGroups.filter(item => item.id !== group.id) })}>Remove group</button>
+        </fieldset>)}
+        <button type="button" onClick={() => update(variant, { ...detail, setGroups: [...detail.setGroups, { id: newEditorId(), sets: 1, targets: [{ kind: "REPETITIONS", value: "1" }] }] })}>Add set group</button>
+      </fieldset>;
+    })}</div>
   </li>;
+}
+function TargetEditor({ target, exerciseId, onChange, onRemove }: { target: MovementTarget; exerciseId: string; onChange: (target: MovementTarget) => void; onRemove: () => void }) {
+  return <div className="target-editor"><label>Target<select value={target.kind} onChange={event => onChange({ kind: event.target.value, value: target.value, ...(event.target.value === "LOAD" ? { unit: "KILOGRAMS" } : event.target.value === "DISTANCE" ? { unit: "METERS" } : event.target.value === "PERCENTAGE_1RM" ? { exerciseId } : {}) })}>{["REPETITIONS", "DISTANCE", "CALORIES", "DURATION", "LOAD", "PERCENTAGE_1RM"].map(kind => <option key={kind}>{kind}</option>)}</select></label><label>{target.kind === "PERCENTAGE_1RM" ? "% of matching exercise 1RM" : "Amount"}<input type="number" min="0.01" step={target.kind === "REPETITIONS" || target.kind === "CALORIES" || target.kind === "DURATION" ? "1" : "any"} value={target.value} onChange={event => onChange({ ...target, value: event.target.value })} /></label>
+    {["LOAD", "DISTANCE"].includes(target.kind) && <label>Unit<select value={target.unit ?? ""} onChange={event => onChange({ ...target, unit: event.target.value })}>{(target.kind === "LOAD" ? ["KILOGRAMS", "POUNDS"] : ["METERS", "KILOMETERS"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}
+    {target.kind === "LOAD" && <label>Women's load (optional; amount above is men's)<input type="number" min="0.01" step="any" value={target.femaleValue ?? ""} onChange={event => onChange({ ...target, femaleValue: event.target.value || null })} /></label>}<button type="button" onClick={onRemove}>Remove target</button>
+  </div>;
 }
 
 function LibraryRow({ movement }: { movement: LibraryMovement }) {
@@ -183,7 +219,7 @@ export function DayCards({ title, sections, visibility }: { title: string; secti
       {sections.map(section => <li key={section.id} className="day-card">
         <div><p>{section.format.replaceAll("_", " ")}</p><h3>{section.name}</h3></div>
         <span>{section.timeSlot || (section.timeCapSeconds ? `${section.timeCapSeconds}s` : "Open")}</span>
-        <ul>{section.movements.map(movement => <li key={movement.id}>{movement.name}</li>)}</ul>
+        <BlockPrescription block={{ id: section.id, title: section.name, intent: section.intent ?? "ACCESSORY", format: section.formatDetails ?? { kind: section.format as WorkoutFormat["kind"] }, scoreType: section.scoreType, instructions: section.instructions, variantFormats: section.variantFormats, benchmarkName: section.benchmarkName, movements: section.movements.map(move => ({ exerciseId: move.exerciseId, movementName: move.name, variants: move.variants ?? {}, variantDetails: move.variantDetails })) }} />
       </li>)}
     </ol>
   </article>;

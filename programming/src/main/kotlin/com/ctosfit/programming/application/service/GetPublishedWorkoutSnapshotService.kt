@@ -17,14 +17,14 @@ class GetPublishedWorkoutSnapshotService(
         val viewer = currentWorkoutViewer.current()
         if (!loaded.isVisibleTo(viewer)) return null
         val publication = loaded.redactFor(viewer)
-        val movements = publication.blocks.flatMap { it.movements }
+        val movements = publication.blocks.filterNot { it.isUnscored }.flatMap { it.movements }
         val availablePrescriptions = PrescriptionVariant.entries.toSet()
             .filterTo(linkedSetOf()) { variant -> movements.isNotEmpty() && movements.all { variant in it.variants } }
 
         return PublishedWorkoutSnapshot(
             boxId = publication.boxId,
             publicationId = publication.id,
-            metricIds = movements.mapTo(linkedSetOf()) { it.exerciseId.value },
+            metricIds = movements.flatMap { listOf(it.exerciseId.value) + it.variantDetails.values.map { detail -> detail.exerciseId.value } }.toSet(),
             prescriptionIds = availablePrescriptions.mapTo(linkedSetOf()) { it.name },
             snapshot = publication,
         )
