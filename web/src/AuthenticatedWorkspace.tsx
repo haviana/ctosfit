@@ -3,7 +3,7 @@ import { createApiClient } from "./api-client";
 import { createAuthService, type AuthSession } from "./auth";
 import type { ShellView } from "./AppShell";
 import InviteManager from "./InviteManager";
-import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks } from "./WorkoutSurfaces";
+import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks, blocksToSections, formatPayload, positive } from "./WorkoutSurfaces";
 import type { BoardSection } from "./board-model";
 import {
   BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock,
@@ -12,7 +12,7 @@ import {
 type Exercise = { id: string; name: string; category: string; equipment: string[]; defaultMeasure?: string | null };
 type DayLayout = { id: string; name: string; sections: { name: string; format: { kind: string } | null; timeCapSeconds: number | null; timeSlot: string | null }[] };
 type BoxAthlete = { userId: string; email: string | null; displayName: string | null; role: string };
-type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[] };
+type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[]; visibility?: "BOX" | "PRIVATE"; assignedAthleteIds?: string[] };
 type Publication = { id: string; title: string; workoutId: string; version: number; scheduledFor: string; publishedAt: string; blocks: WorkoutBlock[]; visibility?: string };
 type Result = { id: string; publicationId: string; metricId: string; prescriptionId: string; submittedAt: string; score: { type: string; amount?: number; unit?: string; elapsedSeconds?: number; timeOutcome?: string; reps?: number; rounds?: number; additionalReps?: number; calories?: number; completionStatus?: string } };
 type Best = { metricId: string; prescriptionId: string; resultId: string; achievedAt: string; score: Result["score"] };
@@ -152,10 +152,13 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   </section>;
 }
 
-function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, drafts, onDraftCreated }: {
+function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraftCreated }: {
   apiUrl: string; session: AuthSession; boxId: string; role: Role; view: ShellView;
   onUnauthorized: () => void; drafts: Draft[]; onDraftCreated: (draft: Draft) => void;
 }) {
+  const [drafts, setStoredDrafts] = useState<Draft[]>([]);
+  const [editing, setEditing] = useState<Draft | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [layouts, setLayouts] = useState<DayLayout[]>([]);
   const [athletes, setAthletes] = useState<BoxAthlete[]>([]);
@@ -192,15 +195,17 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, drafts,
     setContextError(""); setContextBusy(true);
     try {
       if (role === "COACH" || role === "BOX_OWNER") {
-        const [loadedExercises, loadedLayouts, loadedAthletes] = await Promise.all([
+        const [loadedExercises, loadedLayouts, loadedAthletes, loadedDrafts] = await Promise.all([
           actions.call<Exercise[]>("/api/coaches/exercises"),
           actions.call<DayLayout[]>("/api/coaches/day-layouts"),
           actions.call<BoxAthlete[]>("/api/coaches/members"),
+          actions.call<Draft[]>("/api/coaches/workouts"),
         ]);
         if (mounted.current && requestId === requestSequence.current) {
           setExercises(loadedExercises);
           setLayouts(loadedLayouts);
           setAthletes(loadedAthletes);
+          setStoredDrafts(loadedDrafts);
         }
       }
       else {
@@ -224,25 +229,42 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, drafts,
   const feedback = error && <div className="connected-error" role="alert">{error}</div>;
   if (role === "BOX_OWNER" && view === "account") return <><OwnerMemberships actions={actions} onError={setContextError} busy={busy} setBusy={setContextBusy} />{feedback}</>;
   if (role === "COACH" || role === "BOX_OWNER") return <><div className="workspace-card">
-    {view === "library" && <LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />}
-    {view !== "library" && <ProgramSurface
+    {view === "library" && <><CreateExercise onCreate={async input => {
+      const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
+      if (mounted.current) setExercises(items => [...items, created]);
+    }} /><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} /></>}
+    {view !== "library" && <><button type="button" className="button button-outline" onClick={() => { setEditing(null); setEditorKey(key => key + 1); }}>New workout</button><ProgramSurface
+      key={editorKey}
+      initialTitle={editing?.title ?? "New workout"}
+      initialVisibility={editing?.visibility ?? "BOX"}
+      initialAthleteIds={editing?.assignedAthleteIds ?? []}
+      benchmarks={drafts}
       library={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))}
-      initialSections={[]}
+      initialSections={editing ? blocksToSections(editing.blocks) : []}
       athletes={athletes.map(athlete => ({ userId: athlete.userId, label: athlete.displayName || athlete.email || athlete.userId }))}
       templates={layouts.map(layoutToTemplate)}
       onSaveLayout={async (name, sections) => {
-        const created = await actions.call<DayLayout>("/api/coaches/day-layouts", { method: "POST", body: JSON.stringify({ name, sections: workoutBlocks(sections).map(block => ({ name: block.title, format: block.format, timeCapSeconds: block.timeCapSeconds, timeSlot: block.timeSlot })) }) });
+        const created = await actions.call<DayLayout>("/api/coaches/day-layouts", { method: "POST", body: JSON.stringify({ name, sections: sections.map(section => ({ name: section.name, format: formatPayload(section), timeCapSeconds: section.timeCapSeconds ? positive(section.timeCapSeconds, "Time cap") : null, timeSlot: section.timeSlot || null })) }) });
         setLayouts(items => [...items, created]);
       }}
       onSave={async input => {
-        const created = await actions.call<Draft>("/api/coaches/workouts", { method: "POST", body: JSON.stringify({ title: input.title, blocks: workoutBlocks(input.sections) }) });
-        if (input.visibility === "PRIVATE") {
-          await actions.call(`/api/coaches/workouts/${created.id}/audience`, { method: "PUT", body: JSON.stringify({ visibility: "PRIVATE", athleteIds: input.athleteIds }) });
+        const assigned = await actions.call<Draft>(editing ? `/api/coaches/workouts/${editing.id}` : "/api/coaches/workouts", {
+          method: editing ? "PUT" : "POST",
+          body: JSON.stringify({
+            title: input.title, blocks: workoutBlocks(input.sections), expectedVersion: editing?.version,
+            audience: { visibility: input.visibility, athleteIds: input.athleteIds },
+          }),
+        });
+        if (mounted.current) {
+          setEditing(assigned);
+          setStoredDrafts(items => [assigned, ...items.filter(item => item.id !== assigned.id)]);
+          onDraftCreated(assigned);
         }
-        if (mounted.current) onDraftCreated(created);
       }}
-    />}
-    <div className="live-list"><h4>Drafts created this session</h4>{drafts.length ? drafts.map(item => <DraftRow key={item.id} draft={item} actions={actions} onError={setContextError} onBusy={setContextBusy} onPublished={load} />) : <p>Save a workout to keep a draft for this box.</p>}</div>
+    /></>}
+    <div className="live-list"><h4>Saved drafts and benchmark library</h4><p>Open any saved draft to edit it. Use a named draft as a benchmark copy from the editor. Publishing uses its last saved version.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" onClick={() => {
+      void actions.call<Draft>(`/api/coaches/workouts/${item.id}`).then(draft => { if (mounted.current) { setEditing(draft); setEditorKey(key => key + 1); } }).catch(reason => setContextError(parseError(reason)));
+    }}>Open {item.title}</button><DraftRow draft={item} actions={actions} onError={setContextError} onBusy={setContextBusy} onPublished={load} /></div>) : <p>Save a workout to keep a draft for this box.</p>}</div>
   </div>{feedback}</>;
   if (view === "library") return <><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />{feedback}</>;
   return <><div className="workspace-card">
@@ -254,14 +276,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, drafts,
       setDate(event.target.value);
     }} /></label></div>
     <div className="live-list"><h4>Published sessions</h4>{schedule.length ? schedule.map(item => <button className={`publication-choice ${currentPublication?.id === item.id ? "selected" : ""}`} key={item.id} onClick={() => setSelectedPublication(item.id)}><strong>{item.title}</strong><span>Published v{item.version} · {item.scheduledFor}{item.visibility === "PRIVATE" ? " · Private" : ""}</span></button>) : <p>No published workouts are scheduled for this date.</p>}</div>
-    {currentPublication && <TodaySurface title={currentPublication.title} visibility={currentPublication.visibility} sections={currentPublication.blocks.map(block => ({
-      id: block.id,
-      name: block.title,
-      format: block.format?.kind ?? "NOTES",
-      timeCapSeconds: "",
-      timeSlot: "",
-      movements: block.movements.map(movement => ({ id: movement.exerciseId, exerciseId: movement.exerciseId, name: movement.movementName })),
-    }))} />}
+    {currentPublication && <TodaySurface title={currentPublication.title} visibility={currentPublication.visibility} sections={blocksToSections(currentPublication.blocks)} />}
     {currentPublication && <PublicationCard publication={currentPublication} actions={actions} onError={setContextError} onBusy={setContextBusy} onSaved={load} busy={busy} />}
     <div className="workspace-columns"><div className="live-list"><h4>Workout history</h4>{history.length ? history.map(item => <div className="live-list-row" key={item.id}><strong>{scoreLabel(item.score)}</strong><span>{item.prescriptionId}</span><code>{item.publicationId.slice(0, 8)}</code></div>) : <p>No results yet.</p>}</div><div className="live-list"><h4>Personal bests</h4>{bests.length ? bests.map(item => <div className="live-list-row" key={`${item.metricId}-${item.prescriptionId}`}><strong>{scoreLabel(item.score)}</strong><span>{item.prescriptionId}</span><code>{item.metricId.slice(0, 8)}</code></div>) : <p>Personal bests appear after you log a result.</p>}</div></div>
   </div>{feedback}</>;
@@ -342,8 +357,11 @@ function DraftRow({ draft, actions, onError, onBusy, onPublished }: { draft: Dra
 function PublicationCard({ publication, actions, onError, onBusy, onSaved, busy }: { publication: Publication; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onSaved: () => Promise<void>; busy: boolean }) {
   const [scoreType, setScoreType] = useState("TIME");
   const [prescription, setPrescription] = useState("RX");
-  const movements = Array.from(new Map(publication.blocks.flatMap(block =>
+  const scoredBlocks = publication.blocks.filter(block => block.scoreType !== "NONE" && !["WARM_UP", "COOLDOWN", "COOL_DOWN"].includes(block.intent) && !["REST", "NOTES"].includes(block.format?.kind ?? "") && block.movements.length > 0);
+  const movements = Array.from(new Map(scoredBlocks.flatMap(block =>
     block.movements.map(move => [move.exerciseId, move] as const))).values());
+  const prescriptions = Object.keys(movements[0]?.variants ?? {}).filter(variant => scoredBlocks.every(block => block.movements.every(move => variant in move.variants)));
+  const activePrescription = prescriptions.includes(prescription) ? prescription : prescriptions[0] ?? "RX";
   async function log(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (movements.length === 0) { onError("This publication has no movement to score."); return; }
     const form = new FormData(event.currentTarget); const value = String(form.get("score"));
@@ -359,13 +377,13 @@ function PublicationCard({ publication, actions, onError, onBusy, onSaved, busy 
     }
     onBusy(true); onError("");
     try {
-      await actions.call<Result>("/api/athletes/results", { method: "POST", body: JSON.stringify({ publicationId: publication.id, metricId: readResultMetricId(form, movements), prescriptionId: prescription, score }) });
+      await actions.call<Result>("/api/athletes/results", { method: "POST", body: JSON.stringify({ publicationId: publication.id, metricId: readResultMetricId(form, movements), prescriptionId: activePrescription, score }) });
       await onSaved();
     } catch (reason) { onError(parseError(reason)); }
     finally { onBusy(false); }
   }
   return <article className="publication-card"><p className="demo-overline">PUBLISHED VERSION {publication.version} · {publication.scheduledFor}</p><h4>{publication.title}</h4>{publication.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
-    <form key={publication.id} className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><ResultMovementField movements={movements} /><div className="workspace-form-row"><label>Prescription<select value={prescription} onChange={event => setPrescription(event.target.value)}>{["RX", "SCALED", "BEGINNER"].map(value => <option key={value}>{value}</option>)}</select></label><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><label>Score{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</label>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<button className="button button-dark" disabled={busy}>Save result</button></form>
+    {prescriptions.length > 0 && <form key={publication.id} className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><ResultMovementField movements={movements} /><div className="workspace-form-row"><label>Prescription<select value={activePrescription} onChange={event => setPrescription(event.target.value)}>{prescriptions.map(value => <option key={value}>{value}</option>)}</select></label><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><label>Score{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</label>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<button className="button button-dark" disabled={busy}>Save result</button></form>}
   </article>;
 }
 
@@ -378,4 +396,16 @@ function scoreLabel(score: Result["score"]) {
     case "CALORIES": return `${score.calories} cal`;
     default: return score.completionStatus ?? score.type;
   }
+}
+
+function CreateExercise({ onCreate }: { onCreate: (input: { name: string; category: string; equipment: string[] }) => Promise<void> }) {
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  return <form className="workspace-form" onSubmit={event => {
+    event.preventDefault(); const element = event.currentTarget; const form = new FormData(element);
+    setSaving(true); setNotice("");
+    void onCreate({ name: String(form.get("name")).trim(), category: String(form.get("category")), equipment: [] })
+      .then(() => { element.reset(); setNotice("Movement added to your box library."); })
+      .catch(reason => setNotice(parseError(reason))).finally(() => setSaving(false));
+  }}><h3>Add a movement</h3><label>Movement name<input name="name" required maxLength={120} /></label><label>Category<select name="category">{["Barbell", "Dumbbell", "Kettlebell", "Gymnastics", "Cardio", "Strength machine", "Bodyweight"].map(category => <option key={category}>{category}</option>)}</select></label><button className="button button-dark" disabled={saving}>Create movement</button>{notice && <p role="status">{notice}</p>}</form>;
 }

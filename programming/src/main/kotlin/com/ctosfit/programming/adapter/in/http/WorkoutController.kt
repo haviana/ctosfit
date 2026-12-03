@@ -11,6 +11,9 @@ import com.ctosfit.programming.application.port.`in`.PublishWorkout
 import com.ctosfit.programming.application.port.out.CurrentBoxContextProvider
 import com.ctosfit.programming.application.port.out.CurrentCoachContextProvider
 import com.ctosfit.programming.application.service.WorkoutDraftNotFoundException
+import com.ctosfit.programming.domain.SetGroup
+import com.ctosfit.programming.domain.VariantPrescription
+import com.ctosfit.programming.domain.BlockScoreType
 import com.ctosfit.programming.domain.BlockIntent
 import com.ctosfit.programming.domain.ExerciseId
 import com.ctosfit.programming.domain.MovementPrescription
@@ -50,6 +53,8 @@ data class CreateWorkoutRequest(
     val title: String,
     val blocks: List<WorkoutBlockRequest> = emptyList(),
     val templateId: String? = null,
+    val audience: WorkoutAudienceRequest? = null,
+    val expectedVersion: Int? = null,
 )
 
 data class WorkoutAudienceRequest(
@@ -77,6 +82,11 @@ data class WorkoutBlockRequest(
     val partnerMode: String? = null,
     val timeCapSeconds: Int? = null,
     val timeSlot: String? = null,
+    val scoreType: String? = null,
+    val variantFormats: Map<String, WorkoutFormatRequest> = emptyMap(),
+    val benchmarkId: String? = null,
+    val benchmarkName: String? = null,
+    val id: String? = null,
 )
 
 data class WorkoutFormatRequest(
@@ -91,6 +101,7 @@ data class WorkoutFormatRequest(
     val timeCapSeconds: Int? = null,
 ) {
     fun toDomain(): WorkoutFormat = when (kind) {
+        "REST" -> WorkoutFormat.Rest(requireNotNull(durationSeconds))
         "AMRAP" -> WorkoutFormat.Amrap(requireField(durationSeconds, "durationSeconds"))
         "EMOM" -> WorkoutFormat.Emom(
             requireField(intervalSeconds, "intervalSeconds"),
@@ -122,12 +133,14 @@ data class MovementRequest(
     val exerciseId: String,
     val movementName: String,
     val variants: Map<String, List<MovementTargetRequest>>,
+    val variantDetails: Map<String, VariantDetailsRequest> = emptyMap(),
 ) {
     fun toDomain(): MovementPrescription = MovementPrescription(
         exerciseId = ExerciseId(exerciseId),
         movementName = movementName,
         variants = variants.mapKeys { (variant, _) -> enumValue<PrescriptionVariant>(variant) }
             .mapValues { (_, targets) -> targets.map(MovementTargetRequest::toDomain) },
+        variantDetails = variantDetails.mapKeys { PrescriptionVariant.valueOf(it.key) }.mapValues { it.value.toDomain() },
     )
 }
 
@@ -135,12 +148,16 @@ data class MovementTargetRequest(
     val kind: String,
     val value: String,
     val unit: String? = null,
+    val femaleValue: String? = null,
+    val exerciseId: String? = null,
 ) {
     fun toDomain(): MovementTarget = when (kind) {
+        "PERCENTAGE_1RM" -> MovementTarget.Percentage1Rm(BigDecimal(value), ExerciseId(requireNotNull(exerciseId)))
         "REPETITIONS" -> MovementTarget.Repetitions(value.toInt())
         "LOAD" -> MovementTarget.Load(
             BigDecimal(value),
             enumValue<MovementUnit>(requireNotNull(unit) { "unit is required for LOAD" }),
+            femaleValue?.let(::BigDecimal),
         )
         "DISTANCE" -> MovementTarget.Distance(
             BigDecimal(value),
@@ -162,15 +179,20 @@ data class WorkoutBlockResponse(
     val partnerMode: String? = null,
     val timeCapSeconds: Int? = null,
     val timeSlot: String? = null,
+    val scoreType: String? = null,
+    val variantFormats: Map<String, WorkoutFormatRequest> = emptyMap(),
+    val benchmarkId: String? = null,
+    val benchmarkName: String? = null,
 )
 
 data class MovementResponse(
     val exerciseId: String,
     val movementName: String,
     val variants: Map<String, List<MovementTargetResponse>>,
+    val variantDetails: Map<String, VariantDetailsRequest> = emptyMap(),
 )
 
-data class MovementTargetResponse(val kind: String, val value: String, val unit: String?)
+data class MovementTargetResponse(val kind: String, val value: String, val unit: String?, val femaleValue: String? = null, val exerciseId: String? = null)
 
 data class WorkoutDraftResponse(
     val id: String,
@@ -209,6 +231,10 @@ data class WorkoutPublicationResponse(
     }
 }
 
+fun interface WorkoutDraftTransaction {
+    fun save(operation: () -> WorkoutDraft): WorkoutDraft
+}
+
 @RestController
 class WorkoutController(
     private val createWorkoutDraft: CreateWorkoutDraft,
@@ -221,6 +247,7 @@ class WorkoutController(
     private val getScheduledWorkoutSnapshots: GetScheduledWorkoutSnapshots,
     private val currentBoxContextProvider: CurrentBoxContextProvider,
     private val currentCoachContextProvider: CurrentCoachContextProvider,
+    private val draftTransaction: WorkoutDraftTransaction = WorkoutDraftTransaction { it() },
 ) {
     @PostMapping("/api/coaches/workouts")
     fun create(@RequestBody request: CreateWorkoutRequest): ResponseEntity<WorkoutDraftResponse> {
@@ -237,9 +264,24 @@ class WorkoutController(
                 )
             }
         } ?: request.blocks.map { it.toDomain() }
-        val draft = createWorkoutDraft.create(request.title, blocks)
+        val draft = draftTransaction.save {
+            val created = createWorkoutDraft.create(request.title, blocks)
+            request.audience?.let { assignWorkoutAudience.assign(created.id, it.toDomain()) } ?: created
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(draft.toResponse())
     }
+
+    @GetMapping("/api/coaches/workouts")
+    fun listDrafts(): List<WorkoutDraftResponse> = getWorkoutDraft.list().map { it.toResponse() }
+
+    @PutMapping("/api/coaches/workouts/{workoutId}")
+    fun replaceDraft(@PathVariable workoutId: String, @RequestBody request: CreateWorkoutRequest): WorkoutDraftResponse =
+        draftTransaction.save {
+            val saved = editWorkoutDraft.replace(WorkoutId(workoutId), request.title, request.blocks.map {
+                it.toDomain(it.id?.let(::WorkoutBlockId) ?: WorkoutBlockId(UUID.randomUUID().toString()))
+            }, request.expectedVersion)
+            request.audience?.let { assignWorkoutAudience.assign(saved.id, it.toDomain()) } ?: saved
+        }.toResponse()
 
     @GetMapping("/api/coaches/workouts/{workoutId}")
     fun getDraft(@PathVariable workoutId: String): WorkoutDraftResponse =
@@ -249,15 +291,8 @@ class WorkoutController(
     fun assignAudience(
         @PathVariable workoutId: String,
         @RequestBody request: WorkoutAudienceRequest,
-    ): WorkoutDraftResponse {
-        val visibility = enumValue<WorkoutVisibility>(request.visibility)
-        val audience = if (visibility == WorkoutVisibility.BOX) {
-            WorkoutAudience.box()
-        } else {
-            WorkoutAudience(visibility, request.athleteIds.toSet())
-        }
-        return assignWorkoutAudience.assign(WorkoutId(workoutId), audience).toResponse()
-    }
+    ): WorkoutDraftResponse = assignWorkoutAudience.assign(WorkoutId(workoutId), request.toDomain()).toResponse()
+
 
     @GetMapping("/api/coaches/schedule")
     fun getCoachSchedule(@RequestParam("date") date: LocalDate): List<WorkoutPublicationResponse> {
@@ -361,6 +396,9 @@ private fun WorkoutBlockRequest.toDomain(id: WorkoutBlockId = WorkoutBlockId(UUI
         partnerMode = partnerMode?.let { enumValue<PartnerMode>(it) },
         timeCapSeconds = timeCapSeconds,
         timeSlot = timeSlot,
+        scoreType = scoreType?.let { BlockScoreType.valueOf(it) },
+        variantFormats = variantFormats.mapKeys { PrescriptionVariant.valueOf(it.key) }.mapValues { it.value.toDomain() },
+        benchmarkId = benchmarkId, benchmarkName = benchmarkName,
     )
 
 private fun WorkoutDraft.toResponse() = WorkoutDraftResponse(
@@ -383,15 +421,20 @@ private fun WorkoutBlock.toResponse() = WorkoutBlockResponse(
             movementName = movement.movementName,
             variants = movement.variants.mapKeys { (variant, _) -> variant.name }
                 .mapValues { (_, targets) -> targets.map(MovementTarget::toResponse) },
+            variantDetails = movement.variantDetails.mapKeys { it.key.name }.mapValues { VariantDetailsRequest.from(it.value) },
         )
     },
     instructions = instructions,
     partnerMode = partnerMode?.name,
     timeCapSeconds = timeCapSeconds,
     timeSlot = timeSlot,
+    scoreType = scoreType?.name,
+    variantFormats = variantFormats.mapKeys { it.key.name }.mapValues { it.value.toRequest() },
+    benchmarkId = benchmarkId, benchmarkName = benchmarkName,
 )
 
 internal fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
+    is WorkoutFormat.Rest -> WorkoutFormatRequest("REST", durationSeconds = durationSeconds)
     is WorkoutFormat.Amrap -> WorkoutFormatRequest("AMRAP", durationSeconds = durationSeconds)
     is WorkoutFormat.Emom -> WorkoutFormatRequest(
         "EMOM", intervalSeconds = intervalSeconds, intervalCount = intervalCount,
@@ -410,8 +453,9 @@ internal fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
 }
 
 private fun MovementTarget.toResponse(): MovementTargetResponse = when (this) {
+    is MovementTarget.Percentage1Rm -> MovementTargetResponse("PERCENTAGE_1RM", percentage.toPlainString(), null, exerciseId = exerciseId.value)
     is MovementTarget.Repetitions -> MovementTargetResponse("REPETITIONS", count.toString(), null)
-    is MovementTarget.Load -> MovementTargetResponse("LOAD", amount.toPlainString(), unit.name)
+    is MovementTarget.Load -> MovementTargetResponse("LOAD", amount.toPlainString(), unit.name, femaleValue?.toPlainString())
     is MovementTarget.Distance -> MovementTargetResponse("DISTANCE", amount.toPlainString(), unit.name)
     is MovementTarget.Duration -> MovementTargetResponse("DURATION", seconds.toString(), null)
     is MovementTarget.Calories -> MovementTargetResponse("CALORIES", count.toString(), null)
@@ -420,3 +464,21 @@ private fun MovementTarget.toResponse(): MovementTargetResponse = when (this) {
 private inline fun <reified T : Enum<T>> enumValue(value: String): T =
     enumValues<T>().firstOrNull { it.name == value }
         ?: throw IllegalArgumentException("Unsupported ${T::class.simpleName}: $value")
+
+data class SetGroupRequest(val id: String, val sets: Int, val targets: List<MovementTargetRequest>, val restSeconds: Int? = null) {
+    fun toDomain() = SetGroup(id, sets, targets.map { it.toDomain() }, restSeconds)
+    companion object { fun from(group: SetGroup) = SetGroupRequest(group.id, group.sets, group.targets.map { it.toRequestTarget() }, group.restSeconds) }
+}
+data class VariantDetailsRequest(val exerciseId: String, val movementName: String, val notes: String? = null, val setGroups: List<SetGroupRequest>) {
+    fun toDomain() = VariantPrescription(ExerciseId(exerciseId), movementName, notes, setGroups.map { it.toDomain() })
+    companion object { fun from(value: VariantPrescription) = VariantDetailsRequest(value.exerciseId.value, value.movementName, value.notes, value.setGroups.map { SetGroupRequest.from(it) }) }
+}
+
+private fun MovementTarget.toRequestTarget(): MovementTargetRequest = toResponse().let { MovementTargetRequest(it.kind, it.value, it.unit, it.femaleValue, it.exerciseId) }
+
+
+private fun WorkoutAudienceRequest.toDomain(): WorkoutAudience =
+    when (val parsed = enumValue<WorkoutVisibility>(visibility)) {
+        WorkoutVisibility.BOX -> WorkoutAudience.box()
+        WorkoutVisibility.PRIVATE -> WorkoutAudience(parsed, athleteIds.toSet())
+    }

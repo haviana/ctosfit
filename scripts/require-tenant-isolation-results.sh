@@ -13,12 +13,13 @@ results = Path(sys.argv[1])
 # Exact JUnit test counts. Lowering either number hides a deleted case.
 # PostgreSqlTenantIsolationTest: exercises, workout drafts, publications, results,
 # memberships, inactive memberships, athlete-token versus owner/coach membership,
-# selected-box header, format/publication round-trip, and roleBoundaries() invocations.
+# selected-box header, format/publication round-trip, structured editor and nested
+# exercise scope, stale edits and audience rollback, and roleBoundaries() invocations.
 # ExerciseTenantIsolationIntegrationTest: box onboarding, owner retention, repository
 # owner/reactivation, exercise isolation, publication and result path, per-box library
 # copies, and private-training visibility.
 required = {
-    "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 28,
+    "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 31,
     "TEST-com.ctosfit.security.ExerciseTenantIsolationIntegrationTest.xml": 7,
 }
 total = 0

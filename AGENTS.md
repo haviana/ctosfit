@@ -30,6 +30,20 @@ Read [README.md](README.md), [architecture overview](docs/architecture/overview.
 6. Keep secrets, credentials, personal data and production data out of logs, fixtures and commits.
 7. Use conventional commit messages and a PR with scope, rationale, tests, risks and migration/rollback notes.
 
+### Pull request CI/CD follow-through
+
+For every PR you open or update, verify GitHub CI/CD on the exact latest head
+before handing it back. Run the relevant pipeline commands locally before
+pushing, including any test-report gates. Use a fresh cache when reviewing a
+dependency or toolchain failure.
+
+Watch the PR while applicable checks are pending. Read the failed job logs
+before acting. Rerun failed jobs when the logs point to a transient runner or
+dependency service failure. For reproducible failures, fix the cause, verify
+locally, push, and repeat the check on the new head. If CI stays blocked by an
+external dependency or missing access, report the exact failed check, evidence,
+and blocker. Preserve the human approval and merge gates.
+
 ## Agents and skills
 - Agent role definitions live in [agents/](agents/).
 - Reusable task playbooks live in [skills/](skills/).

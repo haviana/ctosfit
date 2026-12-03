@@ -1,6 +1,7 @@
 package com.ctosfit.programming.application.service
 
 import com.ctosfit.programming.application.port.`in`.EditWorkoutDraft
+import com.ctosfit.programming.application.port.out.WorkoutExerciseCatalog
 import com.ctosfit.programming.application.port.out.CurrentCoachContextProvider
 import com.ctosfit.programming.application.port.out.WorkoutDraftRepository
 import com.ctosfit.programming.domain.WorkoutBlock
@@ -13,7 +14,14 @@ class WorkoutDraftNotFoundException : RuntimeException("Workout draft was not fo
 class EditWorkoutDraftService(
     private val draftRepository: WorkoutDraftRepository,
     private val currentCoachContextProvider: CurrentCoachContextProvider,
+    private val exerciseCatalog: WorkoutExerciseCatalog = WorkoutExerciseCatalog {},
 ) : EditWorkoutDraft {
+    override fun replace(workoutId: WorkoutId, title: String, blocks: List<WorkoutBlock>, expectedVersion: Int?): WorkoutDraft =
+        mutate(workoutId) { draft ->
+            check(expectedVersion == null || draft.version == expectedVersion) { "A newer workout draft version already exists" }
+            draft.replaceContent(title, blocks)
+        }
+
     override fun rename(workoutId: WorkoutId, title: String): WorkoutDraft = mutate(workoutId) { it.rename(title) }
 
     override fun addBlock(workoutId: WorkoutId, block: WorkoutBlock, position: Int?): WorkoutDraft = mutate(workoutId) {
@@ -36,6 +44,7 @@ class EditWorkoutDraftService(
         val context = currentCoachContextProvider.currentCoachContext()
         val draft = draftRepository.findByBoxAndId(context.boxId, workoutId) ?: throw WorkoutDraftNotFoundException()
         change(draft)
+        exerciseCatalog.validate(draft.blocks)
         return draftRepository.save(draft)
     }
 }

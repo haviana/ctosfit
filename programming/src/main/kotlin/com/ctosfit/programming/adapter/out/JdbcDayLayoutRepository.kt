@@ -130,6 +130,7 @@ private data class SectionFormatDocument(
     val timeCapSeconds: Int? = null,
 ) {
     fun toDomain(): WorkoutFormat = when (kind) {
+        "REST" -> WorkoutFormat.Rest(requireNotNull(durationSeconds))
         "AMRAP" -> WorkoutFormat.Amrap(requireNotNull(durationSeconds))
         "EMOM" -> WorkoutFormat.Emom(requireNotNull(intervalSeconds), requireNotNull(intervalCount))
         "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds)
@@ -144,6 +145,7 @@ private data class SectionFormatDocument(
 
     companion object {
         fun from(format: WorkoutFormat): SectionFormatDocument = when (format) {
+            is WorkoutFormat.Rest -> SectionFormatDocument("REST", durationSeconds = format.durationSeconds)
             is WorkoutFormat.Amrap -> SectionFormatDocument("AMRAP", durationSeconds = format.durationSeconds)
             is WorkoutFormat.Emom -> SectionFormatDocument("EMOM", intervalSeconds = format.intervalSeconds, intervalCount = format.intervalCount)
             is WorkoutFormat.ForTime -> SectionFormatDocument("FOR_TIME", timeCapSeconds = format.timeCapSeconds)

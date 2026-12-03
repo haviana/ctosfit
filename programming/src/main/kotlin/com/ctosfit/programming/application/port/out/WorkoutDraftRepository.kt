@@ -7,6 +7,7 @@ import com.ctosfit.programming.domain.WorkoutId
 
 /** Every draft operation is scoped by box before the identifier is resolved. */
 interface WorkoutDraftRepository {
+    fun findByBox(boxId: BoxId): List<WorkoutDraft> = emptyList()
     fun findByBoxAndId(boxId: BoxId, workoutId: WorkoutId): WorkoutDraft?
 
     fun save(draft: WorkoutDraft): WorkoutDraft

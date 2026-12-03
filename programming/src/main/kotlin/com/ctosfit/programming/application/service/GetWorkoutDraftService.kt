@@ -10,6 +10,8 @@ class GetWorkoutDraftService(
     private val draftRepository: WorkoutDraftRepository,
     private val currentCoachContextProvider: CurrentCoachContextProvider,
 ) : GetWorkoutDraft {
+    override fun list(): List<WorkoutDraft> = draftRepository.findByBox(currentCoachContextProvider.currentCoachContext().boxId)
+
     override fun get(workoutId: WorkoutId): WorkoutDraft {
         val context = currentCoachContextProvider.currentCoachContext()
         return draftRepository.findByBoxAndId(context.boxId, workoutId) ?: throw WorkoutDraftNotFoundException()

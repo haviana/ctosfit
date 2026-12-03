@@ -53,3 +53,10 @@ section to have movements, instructions, or the notes format. See
 
 Requests describe workout content only; box, coach and athlete identifiers are
 resolved by application context and never accepted from request bodies.
+
+WOD-20 adds server draft listing and atomic whole-content replacement, optional rich
+variant details with ordered set groups, RX_PLUS, percentage prescriptions, labeled
+women's fixed loads, variant timing, explicit rest and scoring policy. Existing
+BEGINNER documents remain distinct. Named drafts provide copyable benchmark definitions;
+the copied block retains provenance while its prescriptions are independent.
+See [ADR 0007](../docs/decisions/0007-structured-editor-prescriptions.md).

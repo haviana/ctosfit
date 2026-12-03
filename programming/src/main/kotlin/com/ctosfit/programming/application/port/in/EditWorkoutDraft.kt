@@ -7,6 +7,7 @@ import com.ctosfit.programming.domain.WorkoutId
 
 /** Mutates only a draft owned by the caller's trusted current box context. */
 interface EditWorkoutDraft {
+    fun replace(workoutId: WorkoutId, title: String, blocks: List<WorkoutBlock>, expectedVersion: Int? = null): WorkoutDraft = throw UnsupportedOperationException()
     fun rename(workoutId: WorkoutId, title: String): WorkoutDraft
 
     fun addBlock(workoutId: WorkoutId, block: WorkoutBlock, position: Int? = null): WorkoutDraft
