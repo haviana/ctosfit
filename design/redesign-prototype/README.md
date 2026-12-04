@@ -10,17 +10,19 @@ python3 -m http.server 4173 --directory design/redesign-prototype
 
 Then open `http://127.0.0.1:4173/`. Views: `#home` (landing), `#sign-in`, `#studio`, `#week`, `#athlete`, `#history`. Add `?clean=1` to hide the prototype bar. The landing page links to sign-in.
 
+Sign-in asks for a demo role. Owner / admin and coach open the studio. Athlete opens today’s workout. The choice is stored in `sessionStorage` for this tab only (`ctosfit.prototype.session`). Opening the site root again, including a reload, returns to that home. Sign out clears it and shows the landing page. Any password is accepted. Nothing is checked against an account.
+
 ## Direction
 
 Hugo has not set a visual preference, so this example picks one and keeps it small enough to change.
 
 - **Light coach desk.** Programming is a work surface: white cards on a cool off-white page, a dark rail, and the workout written the way a coach reads a board.
-- **Dark athlete screens.** The phone view is dark so a bright gym floor does not blow out the session. Type is large, and one prescription is on screen at a time.
+- **Dark athlete screens.** The phone view is dark so a bright gym floor does not blow out the session. Today is a class board: header, Mon–Sun strip, and separate cards for warm-up, strength, the workout and cool-down. RX, Scaled and Beginner change the loads. A Week toggle lists the same seven days.
 - **One accent.** Volt yellow-green (`#dff23a`) is the only brand color. It marks the primary action, the active tab, and the RX column. Status (published vs draft) uses separate green and amber pills so “live” is not the same thing as “click me”.
 - **Two typefaces.** Barlow Condensed for session titles and scores. Barlow for UI text. Both are shipped as woff2 files (SIL Open Font License, see `fonts/OFL.txt`) so the example does not depend on a font CDN.
 - **The workout is the content.** RX, Scaled and Beginner are columns on the coach board and a segmented control on the phone. The athlete logs a time for the published version (`mm:ss`), not a free-text note. Save draft and publish stay separate: athletes keep seeing the last published snapshot.
 
-What this example does not do: authentication, tenant checks, drag-and-drop editing, real percentage math, or persistence. Buttons that sound like save or publish only explain that, in the page.
+What this example does not do: real authentication, tenant checks, drag-and-drop editing, or persistence beyond the example sign-in in this tab. Suggested loads are written out for Joana (front squat 1RM 102 kg), not calculated. Buttons that sound like save or publish only explain that, in the page.
 
 ## Tokens
 

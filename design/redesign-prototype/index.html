@@ -65,12 +65,21 @@
           </article>
           <aside class="home-phone" aria-label="Athlete view of White line">
             <header><span><strong>Northline</strong><small>Fri 4 Dec · 06:30</small></span><span class="avatar">JR</span></header>
-            <p class="kicker">Published v3 · Coach Maya</p>
+            <div class="home-days" aria-hidden="true">
+              <span>M<small class="is-on"></small></span>
+              <span>T<small class="is-on"></small></span>
+              <span>W<small class="is-on"></small></span>
+              <span>T<small></small></span>
+              <span class="is-today">F<small class="is-on"></small></span>
+              <span>S<small></small></span>
+              <span>S<small></small></span>
+            </div>
+            <p class="kicker">For time · 5 rounds · Cap 20:00</p>
             <h3>White line</h3>
             <div class="home-seg" aria-hidden="true"><span>RX</span><span>Scaled</span><span>Beginner</span></div>
-            <div class="home-move"><b>400</b><span><strong>m run</strong><small>Every round</small></span></div>
+            <div class="home-move"><b>82</b><span><strong>Front squat</strong><small>Try 80% of 102 kg</small></span></div>
             <div class="home-move"><b>15</b><span><strong>Overhead squats</strong><small>43 / 29 kg</small></span></div>
-            <div class="home-log"><span>14:08</span><b>RX</b></div>
+            <div class="home-log"><span>Log result</span><b>RX</b></div>
             <a class="text-link" href="#athlete">Open the phone view</a>
           </aside>
         </div>
@@ -140,23 +149,32 @@
         <a class="wordmark" href="#home"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
         <p class="kicker" style="margin-top:28px">Northline · Lisbon</p>
         <h1>Sign in.</h1>
-        <p class="lede">Use the email on your invite. Owners, coaches and athletes land in the same box, with a different desk.</p>
+        <p class="lede">Pick a demo role. Owners, admins and coaches open the studio. Athletes open today’s workout.</p>
         <form class="signin-form" id="signin-form">
+          <fieldset class="role-pick">
+            <legend>Continue as</legend>
+            <label>
+              <input type="radio" name="role" value="owner" data-email="lucas@northline.example">
+              <span><strong>Owner / admin</strong><small>Lucas Vieira · studio</small></span>
+            </label>
+            <label>
+              <input type="radio" name="role" value="coach" data-email="maya@northline.example" checked>
+              <span><strong>Coach</strong><small>Maya Ribeiro · studio</small></span>
+            </label>
+            <label>
+              <input type="radio" name="role" value="athlete" data-email="joana@northline.example">
+              <span><strong>Athlete</strong><small>Joana Reis · today</small></span>
+            </label>
+          </fieldset>
           <label class="field">Email
-            <input name="email" type="email" autocomplete="username" required placeholder="maya@northline.example">
+            <input name="email" type="email" autocomplete="username" required value="maya@northline.example">
           </label>
           <label class="field">Password
             <input name="password" type="password" autocomplete="current-password" required>
           </label>
           <button class="button button-accent" type="submit">Sign in</button>
+          <p class="fine">Example only. Any password opens that role’s home in this browser tab. It does not check an account.</p>
         </form>
-        <div class="signin-next" id="signin-next" hidden>
-          <p><strong>Example only.</strong> This screen does not check a password or open a session.</p>
-          <div class="signin-actions">
-            <a class="button button-accent" href="#studio">Coach desk</a>
-            <a class="button button-ghost" href="#athlete">Athlete workout</a>
-          </div>
-        </div>
         <p class="fine">There is no open registration. An owner or coach sends the invite. The box you can open is decided by your membership, not by a box id typed here.</p>
       </div>
       <aside class="signin-preview" aria-label="Athlete preview of today’s workout">
@@ -180,7 +198,10 @@
           <a class="nav-link" href="#studio">Studio</a>
           <a class="nav-link" href="#athlete">Athlete preview</a>
         </nav>
-        <div class="rail-user"><span class="avatar">MR</span><span><strong>Maya Ribeiro</strong><small>Coach</small></span></div>
+        <div class="rail-foot">
+          <div class="rail-user"><span class="avatar">MR</span><span><strong>Maya Ribeiro</strong><small>Coach</small></span></div>
+          <button class="rail-signout js-sign-out" type="button" hidden>Sign out</button>
+        </div>
       </aside>
       <div class="desk-main">
         <header class="desk-bar">
@@ -261,7 +282,10 @@
           <a class="nav-link" href="#studio">Studio</a>
           <a class="nav-link" href="#athlete">Athlete preview</a>
         </nav>
-        <div class="rail-user"><span class="avatar">MR</span><span><strong>Maya Ribeiro</strong><small>Coach</small></span></div>
+        <div class="rail-foot">
+          <div class="rail-user"><span class="avatar">MR</span><span><strong>Maya Ribeiro</strong><small>Coach</small></span></div>
+          <button class="rail-signout js-sign-out" type="button" hidden>Sign out</button>
+        </div>
       </aside>
       <div class="desk-main">
         <header class="week-head">
@@ -317,53 +341,59 @@
     </section>
 
     <section class="screen stage" data-screen="athlete" hidden>
-      <div class="phone">
-        <header class="phone-top">
-          <div class="who"><span class="mark" aria-hidden="true">C</span><span><strong>Northline</strong><small>Fri 4 Dec · 06:30</small></span></div>
-          <span class="avatar" aria-hidden="true">JR</span>
-        </header>
-        <div class="phone-scroll">
-          <div class="floor-kicker"><span>Published v3</span><span>Coach Maya</span></div>
-          <h1>White line</h1>
-          <p class="byline" id="rx-byline">Logging as RX</p>
-          <p class="note">First round is a pace check. Break the overhead squats before the bar slows you down.</p>
-          <fieldset class="segments">
-            <legend class="sr-only">Prescription</legend>
-            <label><input type="radio" name="level" value="RX" checked> RX</label>
-            <label><input type="radio" name="level" value="Scaled"> Scaled</label>
-            <label><input type="radio" name="level" value="Beginner"> Beginner</label>
-          </fieldset>
-          <p class="warmup-line"><strong>Warm-up · 8:00 · not scored.</strong> 2 easy rounds: row, air squat, PVC.</p>
-          <article class="floor-block">
-            <header><p class="kicker">02 · Strength</p><span>Rest 2:00</span></header>
-            <h2>Front squat</h2>
-            <p class="strength-read" data-bind="strength-summary">5 × 3</p>
-            <p class="strength-detail" data-bind="strength-detail">80% · last set RPE 8</p>
-          </article>
-          <article class="floor-block">
-            <header><p class="kicker">03 · For time</p><span data-bind="cap">Cap 20:00</span></header>
-            <h2 data-bind="metcon-rounds">5 rounds</h2>
-            <ol class="floor-moves">
-              <li><b data-bind="run-amount">400</b><span><strong data-bind="run-label">m run</strong><small>Every round</small></span></li>
-              <li><b data-bind="ohs-reps">15</b><span><strong>Overhead squats</strong><small data-bind="ohs-load">43 / 29 kg</small></span></li>
-            </ol>
-          </article>
-        </div>
-        <form class="log-bar" id="log-form">
-          <label>Your time
-            <input name="score" inputmode="text" placeholder="mm:ss" autocomplete="off" aria-describedby="log-error">
-          </label>
-          <button class="button button-accent" type="submit">Save</button>
-          <p class="log-error" id="log-error" hidden></p>
-          <div class="log-success" id="log-success" hidden>
-            <span><strong id="saved-time">14:08</strong><span id="saved-caption">RX · published v3</span></span>
-            <button class="button button-on-dark" type="button" id="clear-score">Edit</button>
+      <div class="phone today-phone">
+        <header class="today-hero">
+          <div class="today-top">
+            <div class="who"><span class="mark" aria-hidden="true">C</span><span><strong>Northline</strong><small id="today-when">Fri 4 Dec · 06:30</small></span></div>
+            <button class="today-signout js-sign-out" type="button" hidden>Sign out</button>
           </div>
-        </form>
-        <nav class="tabbar" aria-label="Athlete">
-          <a class="nav-link" href="#athlete">Today</a>
-          <a class="nav-link" href="#history">History</a>
-        </nav>
+          <p class="today-kicker" id="today-kicker">Published v3 · Coach Maya Ribeiro</p>
+          <h1 id="today-title">White line</h1>
+          <p class="today-focus" id="today-focus">Front squat heavy, then stay smooth.</p>
+          <p class="today-note" id="today-note">First round is a pace check. Break the overhead squats before the bar slows you down.</p>
+          <div class="today-stats">
+            <p><strong>3</strong><span>day streak</span></p>
+            <p><strong>3/4</strong><span>logged this week</span></p>
+            <p class="intensity"><span id="intensity-label">Hard</span><span class="bars" id="intensity-bars" aria-hidden="true"></span></p>
+          </div>
+        </header>
+        <div class="day-strip" id="day-strip" role="tablist" aria-label="Training week"></div>
+        <div class="board-switch" role="group" aria-label="Athlete board">
+          <button type="button" id="show-day" aria-pressed="true">Session</button>
+          <button type="button" id="show-week" aria-pressed="false">Week</button>
+        </div>
+        <fieldset class="segments" id="level-switch">
+          <legend class="sr-only">Prescription</legend>
+          <label><input type="radio" name="level" value="RX" checked> RX</label>
+          <label><input type="radio" name="level" value="Scaled"> Scaled</label>
+          <label><input type="radio" name="level" value="Beginner"> Beginner</label>
+        </fieldset>
+        <div id="day-body"></div>
+        <div id="week-body" hidden></div>
+        <div class="today-dock">
+          <form class="log-dock" id="log-form">
+            <div class="clock-row">
+              <p id="clock-read" aria-live="polite">00:00</p>
+              <span id="clock-cap">Cap 20:00</span>
+              <button class="button button-on-dark" type="button" id="start-clock">Start</button>
+            </div>
+            <div class="score-row" id="score-row">
+              <label id="score-label"><span id="score-caption">Your time</span>
+                <input name="score" inputmode="text" placeholder="mm:ss" autocomplete="off" aria-describedby="log-error">
+              </label>
+              <button class="button button-accent" type="submit" id="save-score">Log result</button>
+            </div>
+            <p class="log-error" id="log-error" hidden></p>
+            <div class="log-success" id="log-success" hidden>
+              <span><strong id="saved-time">14:08</strong><span id="saved-caption">RX · published v3</span></span>
+              <button class="button button-on-dark" type="button" id="clear-score">Edit</button>
+            </div>
+          </form>
+          <nav class="tabbar" aria-label="Athlete">
+            <a class="nav-link" href="#athlete">Today</a>
+            <a class="nav-link" href="#history">History</a>
+          </nav>
+        </div>
       </div>
     </section>
 
@@ -388,7 +418,7 @@
             <label><input type="radio" name="filter" value="strength"> Strength</label>
           </fieldset>
           <ul class="history-list" id="history-list">
-            <li><article class="history-row" data-kind="conditioning" id="logged-result" hidden><em>Today · White line</em><strong>For time</strong><b id="logged-score">14:08</b><small id="logged-meta">RX · published v3</small></article></li>
+            <li><article class="history-row" data-kind="conditioning" id="logged-result" hidden><em id="logged-title">Today · White line</em><strong id="logged-format">For time</strong><b id="logged-score">14:08</b><small id="logged-meta">RX · published v3</small></article></li>
             <li><article class="history-row" data-kind="benchmark"><em>Fri 27 Nov · Helen</em><strong>3 rounds for time</strong><b>8:42</b><small><span class="pr-flag">PR</span> · RX · 400 m run, 21 kettlebell swings, 12 pull-ups</small></article></li>
             <li><article class="history-row" data-kind="strength"><em>Thu 26 Nov · Squat cycle</em><strong>Back squat 5×5</strong><b>100</b><small>kg · RX · working sets</small></article></li>
             <li><article class="history-row" data-kind="conditioning"><em>Wed 25 Nov · Cindy</em><strong>AMRAP 20</strong><b>18+6</b><small>Scaled · pull-up to jumping pull-up</small></article></li>
