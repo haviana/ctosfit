@@ -1,3 +1,4 @@
+import { EmptyState, TextField } from "./workspace-components";
 import { useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
 import { movementReps } from "./board-model";
@@ -42,18 +43,18 @@ export function ProgramSurface({
   const [title, setTitle] = useState(() => onSave ? initialTitle : readDemoBoard()?.title ?? initialTitle);
   const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(() => onSave ? initialVisibility : readDemoBoard()?.visibility ?? initialVisibility);
   const [assigned, setAssigned] = useState<string[]>(() => onSave ? initialAthleteIds : readDemoBoard()?.athleteIds ?? initialAthleteIds);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ message: string; tone?: "status" | "error" }>();
   const [saving, setSaving] = useState(false);
 
   async function save() {
     setSaving(true);
-    setNotice("");
+    setNotice(undefined);
     try {
       if (onSave) await onSave({ title, sections, visibility, athleteIds: assigned });
       else saveDemoBoard({ title, sections, visibility, athleteIds: assigned });
-      setNotice(onSave ? "Workout saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in.");
+      setNotice({ message: onSave ? "Workout saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in." });
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "The workout could not be saved.");
+      setNotice({ message: error instanceof Error ? error.message : "The workout could not be saved.", tone: "error" });
     } finally {
       setSaving(false);
     }
@@ -76,8 +77,13 @@ export function ProgramSurface({
       if (template?.sections) setSections(template.sections.map(section => ({ ...section, id: `${section.id}-${templateId}`, movements: [] })));
     }}
     onSaveLayout={name => {
-      if (onSaveLayout) void onSaveLayout(name, sections).then(() => setNotice(`Saved layout “${name}”.`)).catch(error => setNotice(error instanceof Error ? error.message : "Layout was not saved."));
-      else setNotice("Sign in from Account to save a day layout.");
+      if (onSaveLayout) {
+        void onSaveLayout(name, sections)
+          .then(() => setNotice({ message: `Saved layout “${name}”.` }))
+          .catch(error => setNotice({ message: error instanceof Error ? error.message : "Layout was not saved.", tone: "error" }));
+      } else {
+        setNotice({ message: "Sign in from Account to save a day layout." });
+      }
     }}
     onSave={() => void save()}
     saveLabel={onSave ? "Save workout" : "Save demo board"}
@@ -99,7 +105,7 @@ export function LibrarySurface({ movements = sampleLibrary, onCreateExercise }: 
     <header className="library-page-head"><div><p className="board-kicker">YOUR BOX CATALOG</p><h2>Movement library</h2><p>{onCreateExercise ? "Create a movement, then use it in a workout." : "Browse the movements available for your box."}</p></div><span className="library-count">{movements.length} movements</span></header>
     {onCreateExercise && <ExerciseCreateForm onCreate={onCreateExercise} />}
     <div className="library-filters">
-      <label>Search<input value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <TextField label="Search" value={query} onChange={event => setQuery(event.target.value)} />
       <label>Category
         <select value={category} onChange={event => setCategory(event.target.value)}>
           <option value="">All categories</option>
@@ -108,7 +114,7 @@ export function LibrarySurface({ movements = sampleLibrary, onCreateExercise }: 
       </label>
     </div>
     <ul className="library-page-list">{visible.map(movement => <li key={movement.id}><strong>{movement.name}</strong><span>{movement.category}{movement.defaultMeasure ? ` · ${movement.defaultMeasure.toLowerCase()}` : ""}</span></li>)}</ul>
-    {visible.length === 0 && <p className="library-empty">No movements match this search.</p>}
+    {visible.length === 0 && <EmptyState>No movements match this search.</EmptyState>}
   </section>;
 }
 

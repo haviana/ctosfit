@@ -1,3 +1,4 @@
+import { TextField, Toast } from "./workspace-components";
 import { useState, type FormEvent } from "react";
 import { movementCategories } from "./board-model";
 
@@ -24,7 +25,7 @@ export default function ExerciseCreateForm({ onCreate, compact = false }: { onCr
   }
   return <div className={`exercise-create ${compact ? "is-compact" : ""}`}>
     {compact && <button type="button" className="button button-outline" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Close form" : "+ New movement"}</button>}
-    {open && <form onSubmit={event => void submit(event)}><h3>Add a movement</h3><label>Movement name<input value={name} onChange={event => setName(event.target.value)} maxLength={120} required placeholder="e.g. Front squat" /></label><label>Category<select value={category} onChange={event => setCategory(event.target.value)} required><option value="">Choose category</option>{movementCategories.map(item => <option key={item} value={item}>{item}</option>)}</select></label><label>Default measure<select value={defaultMeasure} onChange={event => setDefaultMeasure(event.target.value)}><option value="REPS">Reps</option><option value="WEIGHT">Weight</option><option value="TIME">Time</option><option value="DISTANCE">Distance</option><option value="CALORIES">Calories</option></select></label><button className="button button-dark" disabled={busy}>{busy ? "Adding…" : "Add to library"}</button></form>}
-    {message && <p className="exercise-create-message" role={message.startsWith("Movement added") ? "status" : "alert"}>{message}</p>}
+    {open && <form onSubmit={event => void submit(event)}><h3>Add a movement</h3><TextField label="Movement name" value={name} onChange={event => setName(event.target.value)} maxLength={120} required placeholder="e.g. Front squat" /><label>Category<select value={category} onChange={event => setCategory(event.target.value)} required><option value="">Choose category</option>{movementCategories.map(item => <option key={item} value={item}>{item}</option>)}</select></label><label>Default measure<select value={defaultMeasure} onChange={event => setDefaultMeasure(event.target.value)}><option value="REPS">Reps</option><option value="WEIGHT">Weight</option><option value="TIME">Time</option><option value="DISTANCE">Distance</option><option value="CALORIES">Calories</option></select></label><button className="button button-dark" disabled={busy}>{busy ? "Adding…" : "Add to library"}</button></form>}
+    {message && <Toast tone={message.startsWith("Movement added") ? "status" : "error"}>{message}</Toast>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { Button, EmptyState, ScoreField, SegmentedControl, StatusPill, TextField, Toast } from "./workspace-components";
 import { useMemo, useState } from "react";
 import {
   DndContext, KeyboardSensor, PointerSensor, TouchSensor, closestCorners, pointerWithin, useDraggable, useSensor, useSensors, type DragEndEvent,
@@ -29,7 +30,7 @@ type BoardEditorProps = {
   onSave?: () => void;
   saveLabel?: string;
   saving?: boolean;
-  notice?: string;
+  notice?: { message: string; tone?: "status" | "error" };
   onCreateExercise?: (input: NewExercise) => Promise<void>;
 };
 
@@ -69,13 +70,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       <section className="board-main" aria-label="Workout day">
         <div className="board-intro"><div><p className="board-kicker">PROGRAM BUILDER / DRAFT</p><h2>Build the session.</h2><p>Structure the day, then add movements from your box library.</p></div><span className="board-section-count">{props.sections.length} {props.sections.length === 1 ? "section" : "sections"}</span></div>
         <div className="board-toolbar">
-          <label>Workout title<input value={props.title} onChange={event => props.onTitle(event.target.value)} maxLength={160} /></label>
-          <label>Audience
-            <select value={props.visibility} onChange={event => props.onVisibility(event.target.value as "BOX" | "PRIVATE")}>
-              <option value="BOX">Whole box</option>
-              <option value="PRIVATE">Private training</option>
-            </select>
-          </label>
+          <TextField label="Workout title" value={props.title} onChange={event => props.onTitle(event.target.value)} maxLength={160} />
+          <SegmentedControl label="Audience" value={props.visibility} onChange={props.onVisibility}
+            options={[{ value: "BOX", label: "Whole box" }, { value: "PRIVATE", label: "Private training" }]} />
           {props.templates && props.templates.length > 0 && <label>Day layout
             <select defaultValue="" onChange={event => { if (event.target.value) props.onApplyTemplate?.(event.target.value); event.target.value = ""; }}>
               <option value="">Choose a layout</option>
@@ -104,13 +101,13 @@ export default function BoardEditor(props: BoardEditorProps) {
             }} onRemove={() => props.onChange(props.sections.filter(item => item.id !== section.id))} />)}
           </ol>
         </SortableContext>
-        {props.sections.length === 0 && <div className="board-empty"><strong>Start with a section</strong><p>Add a warm-up, strength block, or workout to give movements a place to land.</p><button type="button" className="button button-dark" onClick={addSection}>Add your first section</button></div>}
+        {props.sections.length === 0 && <EmptyState><strong>Start with a section</strong><p>Add a warm-up, strength block, or workout to give movements a place to land.</p><Button onClick={addSection}>Add your first section</Button></EmptyState>}
         <div className="board-save-row">
           <label>Save layout as<input value={layoutName} onChange={event => setLayoutName(event.target.value)} maxLength={80} placeholder="Standard" /></label>
           <button type="button" className="button button-outline" onClick={() => { if (layoutName.trim()) props.onSaveLayout?.(layoutName.trim()); }}>Save layout</button>
-          <button type="button" className="button button-dark" onClick={props.onSave} disabled={props.saving}>{props.saveLabel ?? "Save workout"}</button>
+          <Button onClick={props.onSave} disabled={props.saving}>{props.saveLabel ?? "Save workout"}</Button>
         </div>
-        {props.notice && <p className="board-notice" role="status">{props.notice}</p>}
+        {props.notice && <Toast tone={props.notice.tone}>{props.notice.message}</Toast>}
       </section>
       <aside className="library-panel" aria-label="Movement library">
         <p className="board-kicker">YOUR BOX CATALOG</p><h2>Movement library</h2><p className="library-hint">Drag into a section or choose a destination and add.</p>
@@ -165,7 +162,7 @@ function SectionCard({ section, index, library, onChange, onRemove }: {
     <label>Time cap (seconds)<input inputMode="numeric" value={section.timeCapSeconds} onChange={event => onChange({ ...section, timeCapSeconds: event.target.value })} /></label>
     <label>Time slot<input value={section.timeSlot} onChange={event => onChange({ ...section, timeSlot: event.target.value })} maxLength={40} placeholder="06:00" /></label>
     <label>Purpose<select value={section.intent ?? "ACCESSORY"} onChange={event => onChange({ ...section, intent: event.target.value, scoreType: ["WARM_UP", "COOLDOWN"].includes(event.target.value) ? "NONE" : section.scoreType })}>{["WARM_UP", "STRENGTH", "SKILL", "CONDITIONING", "COOLDOWN", "ACCESSORY"].map(intent => <option key={intent}>{intent}</option>)}</select></label>
-    <label>Score<select value={section.scoreType ?? "NONE"} disabled={["NOTES", "REST"].includes(section.format)} onChange={event => onChange({ ...section, scoreType: event.target.value })}>{["NONE", "TIME", "ROUNDS_AND_REPS", "LOAD"].map(type => <option key={type}>{type}</option>)}</select></label>
+    <ScoreField label="Score"><select value={section.scoreType ?? "NONE"} disabled={["NOTES", "REST"].includes(section.format)} onChange={event => onChange({ ...section, scoreType: event.target.value })}>{["NONE", "TIME", "ROUNDS_AND_REPS", "LOAD"].map(type => <option key={type}>{type}</option>)}</select></ScoreField>
     <label>Coaching notes<textarea value={section.instructions ?? ""} onChange={event => onChange({ ...section, instructions: event.target.value })} /></label>
     <details><summary>Variant timing and rest</summary>{editorVariants.map(variant => <fieldset key={variant}><legend>{variant === "RX_PLUS" ? "RX+" : variant}</legend><label><input type="checkbox" checked={!!section.variantFormats?.[variant]} onChange={event => { const variantFormats = { ...section.variantFormats }; if (event.target.checked) variantFormats[variant] = structuredClone(section.formatDetails ?? { kind: section.format as WorkoutFormat["kind"] }); else delete variantFormats[variant]; onChange({ ...section, variantFormats }); }} />Use separate timing</label>{section.variantFormats?.[variant] && <FormatEditor format={section.variantFormats[variant]} onChange={format => onChange({ ...section, variantFormats: { ...section.variantFormats, [variant]: format } })} />}</fieldset>)}</details>
     </details>
@@ -268,7 +265,7 @@ function LibraryRow({ movement, canAdd, onAdd }: { movement: LibraryMovement; ca
 
 export function DayCards({ title, sections, visibility }: { title: string; sections: BoardSection[]; visibility?: string }) {
   return <article className="day-board" aria-label={title}>
-    <header className="day-board-head"><h2>{title}</h2>{visibility === "PRIVATE" && <span className="private-pill">Private</span>}</header>
+    <header className="day-board-head"><h2>{title}</h2>{visibility === "PRIVATE" && <StatusPill tone="private">Private</StatusPill>}</header>
     <ol className="day-card-list">
       {sections.map(section => <li key={section.id} className="day-card">
         <div><p>{section.format.replaceAll("_", " ")}</p><h3>{section.name}</h3></div>

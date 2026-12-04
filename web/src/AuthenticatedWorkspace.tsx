@@ -1,3 +1,4 @@
+import { Button, EmptyState, ScoreField, SegmentedControl, StatusPill, Toast } from "./workspace-components";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createApiClient } from "./api-client";
 import { createAuthService, type AuthSession } from "./auth";
@@ -157,7 +158,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       {session.user && (session.user.roles.includes("BOX_OWNER") || session.user.roles.includes("COACH")) && <InviteManager apiUrl={auth.apiUrl} accessToken={session.accessToken} roles={session.user.roles} />}
       {boxId && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}:${view}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={selectedRole} view={view} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
     </>}
-    {error && <div className="connected-error" role="alert">{error}</div>}
+    {error && <Toast tone="error">{error}</Toast>}
   </section>;
 }
 
@@ -239,7 +240,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
     const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
     if (mounted.current) setExercises(items => [...items, created].sort((a, b) => a.name.localeCompare(b.name)));
   }
-  const feedback = error && <div className="connected-error" role="alert">{error}</div>;
+  const feedback = error && <Toast tone="error">{error}</Toast>;
   if (role === "BOX_OWNER" && view === "account") return <><OwnerMemberships actions={actions} onError={setContextError} busy={busy} setBusy={setContextBusy} />{feedback}</>;
   if (role === "COACH" || role === "BOX_OWNER") return <><div className="workspace-card">
     {view === "library" && <LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} onCreateExercise={createExercise} />}
@@ -286,7 +287,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
       setSelectedPublication("");
       setDate(event.target.value);
     }} /></label></div>
-    <div className="live-list"><h4>Published sessions</h4>{schedule.length ? schedule.map(item => <button className={`publication-choice ${currentPublication?.id === item.id ? "selected" : ""}`} key={item.id} onClick={() => setSelectedPublication(item.id)}><strong>{item.title}</strong><span>Published v{item.version} · {item.scheduledFor}{item.visibility === "PRIVATE" ? " · Private" : ""}</span></button>) : <p>No published workouts are scheduled for this date.</p>}</div>
+    <div className="live-list"><h4>Published sessions</h4>{schedule.length ? schedule.map(item => <button className={`publication-choice ${currentPublication?.id === item.id ? "selected" : ""}`} key={item.id} onClick={() => setSelectedPublication(item.id)}><strong>{item.title}</strong><span><StatusPill tone="live">Published v{item.version}</StatusPill> · {item.scheduledFor}{item.visibility === "PRIVATE" ? " · Private" : ""}</span></button>) : <EmptyState>No published workouts are scheduled for this date.</EmptyState>}</div>
     {currentPublication && <TodaySurface title={currentPublication.title} visibility={currentPublication.visibility} sections={blocksToSections(currentPublication.blocks)} />}
     {currentPublication && <PublicationCard publication={currentPublication} actions={actions} onError={setContextError} onBusy={setContextBusy} onSaved={load} busy={busy} />}
     <div className="workspace-columns"><div className="live-list"><h4>Workout history</h4>{history.length ? history.map(item => <div className="live-list-row" key={item.id}><strong>{scoreLabel(item.score)}</strong><span>{item.prescriptionId}</span><code>{item.publicationId.slice(0, 8)}</code></div>) : <p>No results yet.</p>}</div><div className="live-list"><h4>Personal bests</h4>{bests.length ? bests.map(item => <div className="live-list-row" key={`${item.metricId}-${item.prescriptionId}`}><strong>{scoreLabel(item.score)}</strong><span>{item.prescriptionId}</span><code>{item.metricId.slice(0, 8)}</code></div>) : <p>Personal bests appear after you log a result.</p>}</div></div>
@@ -354,7 +355,7 @@ function DraftRow({ draft, actions, onError, onBusy, onPublished }: { draft: Dra
     }}>
       <label>Draft title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>
       <span>
-        <small>Draft v{draft.version} · {draft.blocks.length} blocks</small>
+        <small><StatusPill tone="draft">Draft v{draft.version}</StatusPill> · {draft.blocks.length} blocks</small>
         <button className="subtle-button" type="button" disabled={!title.trim() || title.trim() === savedTitle}
           onClick={() => void rename()}>Save title</button>
       </span>
@@ -394,7 +395,7 @@ function PublicationCard({ publication, actions, onError, onBusy, onSaved, busy 
     finally { onBusy(false); }
   }
   return <article className="publication-card"><p className="demo-overline">PUBLISHED VERSION {publication.version} · {publication.scheduledFor}</p><h4>{publication.title}</h4>{publication.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
-    {prescriptions.length > 0 && <form key={publication.id} className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><ResultMovementField movements={movements} /><div className="workspace-form-row"><label>Prescription<select value={activePrescription} onChange={event => setPrescription(event.target.value)}>{prescriptions.map(value => <option key={value}>{value}</option>)}</select></label><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><label>Score{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</label>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<button className="button button-dark" disabled={busy}>Save result</button></form>}
+    {prescriptions.length > 0 && <form key={publication.id} className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><ResultMovementField movements={movements} /><div className="workspace-form-row"><SegmentedControl label="Prescription" value={activePrescription} onChange={setPrescription} options={prescriptions.map(value => ({ value, label: value === "RX_PLUS" ? "RX+" : value }))} /><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><ScoreField label="Score">{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</ScoreField>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<Button type="submit" disabled={busy}>Save result</Button></form>}
   </article>;
 }
 
