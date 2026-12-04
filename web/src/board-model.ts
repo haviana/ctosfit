@@ -1,4 +1,5 @@
 import type { Movement, WorkoutFormat } from "./workout-prescription";
+import { prepareWodMovement } from "./wod-model";
 export type LibraryMovement = {
   id: string;
   name: string;
@@ -20,6 +21,8 @@ export type BoardSection = {
   format: string;
   timeCapSeconds: string;
   timeSlot: string;
+  reps?: string;
+  repSchemeText?: string;
   movements: BoardMovement[];
   intent?: string;
   instructions?: string | null;
@@ -61,6 +64,11 @@ export const sampleLibrary: LibraryMovement[] = [
   { id: "lib-row", name: "Row", category: "Cardio", defaultMeasure: "CALORIES" },
   { id: "lib-burpee", name: "Burpee", category: "Bodyweight", defaultMeasure: "REPS" },
   { id: "lib-swing", name: "Kettlebell Swing", category: "Kettlebell", defaultMeasure: "REPS" },
+  { id: "lib-t2b", name: "Toes-to-Bar", category: "Gymnastics", defaultMeasure: "REPS" },
+  { id: "lib-clean", name: "Power Clean", category: "Barbell", defaultMeasure: "WEIGHT" },
+  { id: "lib-du", name: "Double-Under", category: "Cardio", defaultMeasure: "REPS" },
+  { id: "lib-barmu", name: "Bar Muscle-Up", category: "Gymnastics", defaultMeasure: "REPS" },
+  { id: "lib-hsw", name: "Handstand Walk", category: "Gymnastics", defaultMeasure: "DISTANCE" },
 ];
 
 export const sampleDay: BoardSection[] = [
@@ -104,23 +112,21 @@ export function applyBoardDrag(
   if (activeId === overId) return sections;
   const sectionIndex = sections.findIndex(section => section.id === activeId);
   const overSectionIndex = sections.findIndex(section => section.id === overId);
-  if (sectionIndex >= 0 && overSectionIndex >= 0) {
+  if (sectionIndex >= 0) {
+    const destination = overSectionIndex >= 0 ? overSectionIndex : findMovementLocation(sections, overId)?.sectionIndex ?? -1;
+    if (destination < 0 || destination === sectionIndex) return sections;
     const next = sections.slice();
     const [moved] = next.splice(sectionIndex, 1);
-    next.splice(overSectionIndex, 0, moved);
+    next.splice(destination, 0, moved);
     return next;
   }
 
-  const libraryMovement = library.find(movement => movement.id === activeId);
+  const libraryMovement = library.find(movement => `library:${movement.id}` === activeId);
   if (libraryMovement) {
     const target = findMovementLocation(sections, overId) ?? { sectionIndex: sections.findIndex(section => section.id === overId), movementIndex: -1 };
     if (target.sectionIndex < 0) return sections;
-    const movement: BoardMovement = {
-      id: newEditorId(),
-      exerciseId: libraryMovement.id,
-      name: libraryMovement.name,
-    };
-    return insertMovement(sections, target.sectionIndex, target.movementIndex, movement);
+    const movement = makeBoardMovement(libraryMovement);
+    return insertMovement(sections, target.sectionIndex, target.movementIndex, movement, true);
   }
 
   const from = findMovementLocation(sections, activeId);
@@ -132,7 +138,44 @@ export function applyBoardDrag(
   const moving = sections[from.sectionIndex].movements[from.movementIndex];
   const without = removeMovement(sections, from.sectionIndex, from.movementIndex);
   const destinationIndex = to.movementIndex < 0 ? without[to.sectionIndex].movements.length : to.movementIndex;
-  return insertMovement(without, to.sectionIndex, destinationIndex, moving);
+  return insertMovement(without, to.sectionIndex, destinationIndex, moving, from.sectionIndex !== to.sectionIndex);
+}
+
+export function makeBoardMovement(movement: LibraryMovement): BoardMovement {
+  return { id: newEditorId(), exerciseId: movement.id, name: movement.name };
+}
+
+export function addLibraryMovement(sections: BoardSection[], sectionId: string, movement: LibraryMovement): BoardSection[] {
+  const index = sections.findIndex(section => section.id === sectionId);
+  return index < 0 ? sections : insertMovement(sections, index, -1, makeBoardMovement(movement), true);
+}
+
+export function movementReps(movement: BoardMovement): string {
+  return movement.variantDetails?.RX?.setGroups.flatMap(group => group.targets).find(target => target.kind === "REPETITIONS")?.value
+    ?? movement.variants?.RX?.find(target => target.kind === "REPETITIONS")?.value ?? "";
+}
+
+export function setMovementReps(movement: BoardMovement, value: string): BoardMovement {
+  const detail = movement.variantDetails?.RX ?? {
+    exerciseId: movement.exerciseId, movementName: movement.name,
+    setGroups: [{ id: newEditorId(), sets: 1, targets: movement.variants?.RX ?? [] }],
+  };
+  const setGroups = detail.setGroups.length ? detail.setGroups : [{ id: newEditorId(), sets: 1, targets: [] }];
+  const updatedGroups = setGroups.map(group => ({ ...group, targets: group.targets.map(target => {
+    return target.kind === "REPETITIONS" ? { ...target, value } : target;
+  }) }));
+  if (!updatedGroups.some(group => group.targets.some(target => target.kind === "REPETITIONS"))) {
+    updatedGroups[0].targets.unshift({ kind: "REPETITIONS", value });
+  }
+  return {
+    ...movement,
+    variants: { ...movement.variants, RX: updatedGroups.flatMap(group => group.targets) },
+    variantDetails: { ...movement.variantDetails, RX: { ...detail, setGroups: updatedGroups } },
+  };
+}
+
+export function setSectionReps(section: BoardSection, value: string): BoardSection {
+  return { ...section, reps: value, movements: section.movements.map(movement => setMovementReps(movement, value)) };
 }
 
 function findMovementLocation(sections: BoardSection[], movementId: string) {
@@ -149,12 +192,13 @@ function removeMovement(sections: BoardSection[], sectionIndex: number, movement
     : section);
 }
 
-function insertMovement(sections: BoardSection[], sectionIndex: number, movementIndex: number, movement: BoardMovement): BoardSection[] {
+function insertMovement(sections: BoardSection[], sectionIndex: number, movementIndex: number, movement: BoardMovement, inheritReps = false): BoardSection[] {
   return sections.map((section, index) => {
     if (index !== sectionIndex) return section;
     const movements = section.movements.slice();
     const at = movementIndex < 0 ? movements.length : movementIndex;
-    movements.splice(at, 0, movement);
+    const withReps = inheritReps && section.format === "SETS_AND_REPS" && section.reps ? setMovementReps(movement, section.reps) : movement;
+    movements.splice(at, 0, inheritReps ? prepareWodMovement(section, withReps) : withReps);
     return { ...section, movements };
   });
 }

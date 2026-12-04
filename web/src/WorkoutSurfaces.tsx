@@ -1,5 +1,9 @@
 import { useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
+import { movementReps } from "./board-model";
+import { parseRepScheme } from "./wod-model";
+import { readDemoBoard, saveDemoBoard } from "./demo-board";
+import ExerciseCreateForm, { type NewExercise } from "./ExerciseCreateForm";
 import {
   type BoardSection, type LibraryMovement, sampleDay, sampleLibrary, newEditorId,
 } from "./board-model";
@@ -19,6 +23,7 @@ export function ProgramSurface({
   ],
   onSave,
   onSaveLayout,
+  onCreateExercise,
   initialTitle = "Monday", initialVisibility = "BOX", initialAthleteIds = [], benchmarks = [],
 }: {
   initialTitle?: string;
@@ -31,11 +36,12 @@ export function ProgramSurface({
   templates?: TemplateOption[];
   onSave?: (input: { title: string; sections: BoardSection[]; visibility: "BOX" | "PRIVATE"; athleteIds: string[] }) => Promise<void>;
   onSaveLayout?: (name: string, sections: BoardSection[]) => Promise<void>;
+  onCreateExercise?: (input: NewExercise) => Promise<void>;
 }) {
-  const [sections, setSections] = useState(initialSections);
-  const [title, setTitle] = useState(initialTitle);
-  const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(initialVisibility);
-  const [assigned, setAssigned] = useState<string[]>(initialAthleteIds);
+  const [sections, setSections] = useState(() => onSave ? initialSections : readDemoBoard()?.sections ?? initialSections);
+  const [title, setTitle] = useState(() => onSave ? initialTitle : readDemoBoard()?.title ?? initialTitle);
+  const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(() => onSave ? initialVisibility : readDemoBoard()?.visibility ?? initialVisibility);
+  const [assigned, setAssigned] = useState<string[]>(() => onSave ? initialAthleteIds : readDemoBoard()?.athleteIds ?? initialAthleteIds);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -44,8 +50,8 @@ export function ProgramSurface({
     setNotice("");
     try {
       if (onSave) await onSave({ title, sections, visibility, athleteIds: assigned });
-      else setNotice("Sign in from Account to save this workout to your box.");
-      if (onSave) setNotice("Workout saved.");
+      else saveDemoBoard({ title, sections, visibility, athleteIds: assigned });
+      setNotice(onSave ? "Workout saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The workout could not be saved.");
     } finally {
@@ -53,7 +59,7 @@ export function ProgramSurface({
     }
   }
 
-  return <><label>Copy named benchmark<select defaultValue="" onChange={event => { const source = benchmarks.find(item => item.id === event.target.value); if (source) setSections(items => [...items, ...copyBenchmark(source)]); event.target.value = ""; }}><option value="">Choose a saved workout</option>{benchmarks.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><BoardEditor
+  return <>{!onSave && <p className="board-notice">Demo board: Save keeps your changes in this browser and shows them on Today. To create a box workout, sign in from Account and use its separate editor.</p>}<label>Copy named benchmark<select defaultValue="" onChange={event => { const source = benchmarks.find(item => item.id === event.target.value); if (source) setSections(items => [...items, ...copyBenchmark(source)]); event.target.value = ""; }}><option value="">Choose a saved workout</option>{benchmarks.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><BoardEditor
     library={library}
     sections={sections}
     onChange={setSections}
@@ -74,12 +80,14 @@ export function ProgramSurface({
       else setNotice("Sign in from Account to save a day layout.");
     }}
     onSave={() => void save()}
+    saveLabel={onSave ? "Save workout" : "Save demo board"}
     saving={saving}
     notice={notice}
+    onCreateExercise={onCreateExercise}
   /></>;
 }
 
-export function LibrarySurface({ movements = sampleLibrary }: { movements?: LibraryMovement[] }) {
+export function LibrarySurface({ movements = sampleLibrary, onCreateExercise }: { movements?: LibraryMovement[]; onCreateExercise?: (input: NewExercise) => Promise<void> }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const visible = movements.filter(movement => {
@@ -88,7 +96,8 @@ export function LibrarySurface({ movements = sampleLibrary }: { movements?: Libr
     return matchesCategory && matchesQuery;
   });
   return <section className="library-page" aria-label="Movement library">
-    <header><h2>Movement library</h2><p>Search the box catalog. Coaches can add movements from Account after signing in.</p></header>
+    <header className="library-page-head"><div><p className="board-kicker">YOUR BOX CATALOG</p><h2>Movement library</h2><p>{onCreateExercise ? "Create a movement, then use it in a workout." : "Browse the movements available for your box."}</p></div><span className="library-count">{movements.length} movements</span></header>
+    {onCreateExercise && <ExerciseCreateForm onCreate={onCreateExercise} />}
     <div className="library-filters">
       <label>Search<input value={query} onChange={event => setQuery(event.target.value)} /></label>
       <label>Category
@@ -98,16 +107,22 @@ export function LibrarySurface({ movements = sampleLibrary }: { movements?: Libr
         </select>
       </label>
     </div>
-    <ul className="library-page-list">{visible.map(movement => <li key={movement.id}><strong>{movement.name}</strong><span>{movement.category}</span></li>)}</ul>
+    <ul className="library-page-list">{visible.map(movement => <li key={movement.id}><strong>{movement.name}</strong><span>{movement.category}{movement.defaultMeasure ? ` · ${movement.defaultMeasure.toLowerCase()}` : ""}</span></li>)}</ul>
+    {visible.length === 0 && <p className="library-empty">No movements match this search.</p>}
   </section>;
 }
 
 export function workoutBlocks(sections: BoardSection[]): WorkoutBlock[] {
   return sections.map(section => {
     if (!section.name.trim()) throw new Error("Name every section.");
-    const format = section.formatDetails === null ? null : formatPayload(section);
+    const format = section.formatDetails === null && section.format !== "FIND_1RM" ? null : formatPayload(section);
+    if (section.format === "FIND_1RM" && (section.movements.length !== 1 || section.scoreType !== "LOAD" || movementReps(section.movements[0]) !== "1")) {
+      throw new Error("Find 1RM needs one movement, a one-rep RX target, and Load scoring.");
+    }
     const movements = section.movements.map(movement => {
+      if (section.format === "SETS_AND_REPS") positive(movementReps(movement), `RX reps for ${movement.name}`);
       if (!movement.variants || Object.keys(movement.variants).length === 0) throw new Error(`Configure prescriptions for ${movement.name}.`);
+      if (["FOR_TIME", "EMOM", "AMRAP"].includes(section.format)) validateWodMovement(section, movement, format?.repScheme ?? []);
       return { exerciseId: movement.exerciseId, movementName: movement.name, variants: structuredClone(movement.variants), variantDetails: structuredClone(movement.variantDetails ?? {}) };
     });
     return {
@@ -127,6 +142,7 @@ export function positive(value: string | number, label: string) {
   return number;
 }
 export function formatPayload(section: BoardSection): WorkoutFormat {
+  if (section.format === "FIND_1RM") return { kind: "FIND_1RM" };
   const kind = section.format as keyof typeof workoutFormats;
   if (!workoutFormats[kind]) throw new Error("Choose a supported format.");
   const result: WorkoutFormat = { kind };
@@ -136,16 +152,53 @@ export function formatPayload(section: BoardSection): WorkoutFormat {
     if (value == null || value === "") { if (field.optional) continue; throw new Error(`${field.label} is required.`); }
     result[field.key] = positive(value, field.label);
   }
+  if (kind === "FOR_TIME") {
+    const repScheme = parseRepScheme(section.repSchemeText ?? section.formatDetails?.repScheme?.join("-") ?? "");
+    if (repScheme.length) result.repScheme = repScheme;
+  }
   return result;
+}
+
+function validateWodMovement(section: BoardSection, movement: BoardSection["movements"][number], scheme: number[]) {
+  const targets = movement.variantDetails?.RX?.setGroups.flatMap(group => group.targets) ?? movement.variants?.RX ?? [];
+  if (scheme.length) {
+    const groups = movement.variantDetails?.RX?.setGroups ?? [];
+    if (groups.length !== scheme.length || groups.some((group, index) => group.targets.find(target => target.kind === "REPETITIONS")?.value !== String(scheme[index]))) {
+      throw new Error(`${movement.name} must follow the section's rep ladder.`);
+    }
+  } else if (!targets.some(target => ["REPETITIONS", "DISTANCE", "CALORIES", "DURATION"].includes(target.kind))) {
+    throw new Error(`Enter the work for ${movement.name}.`);
+  }
+  for (const target of targets) {
+    if (target.kind === "LOAD") {
+      const amount = Number(target.value);
+      const female = target.femaleValue == null ? null : Number(target.femaleValue);
+      if (!(amount > 0) || !Number.isFinite(amount) || (female != null && (!(female > 0) || !Number.isFinite(female))) || !["KILOGRAMS", "POUNDS"].includes(target.unit ?? "")) throw new Error(`Enter a valid load for ${movement.name}.`);
+    }
+    if (["REPETITIONS", "CALORIES", "DURATION"].includes(target.kind)) positive(target.value, `${target.kind.toLowerCase()} for ${movement.name}`);
+    if (target.kind === "DISTANCE" && (!(Number(target.value) > 0) || !["METERS", "KILOMETERS"].includes(target.unit ?? ""))) throw new Error(`Enter a valid distance for ${movement.name}.`);
+  }
+  if (section.format === "EMOM" && section.formatDetails?.intervalCount == null) throw new Error("Enter the number of EMOM intervals.");
 }
 export function blocksToSections(blocks: WorkoutBlock[]): BoardSection[] {
   return blocks.map(block => ({
     id: block.id, name: block.title, intent: block.intent, format: block.format?.kind ?? "NOTES", formatDetails: block.format ? structuredClone(block.format) : null,
+    repSchemeText: block.format?.repScheme?.join("-") ?? "",
+    reps: sharedRxReps(block),
     instructions: block.instructions, scoreType: block.scoreType, variantFormats: structuredClone(block.variantFormats ?? {}),
     benchmarkId: block.benchmarkId, benchmarkName: block.benchmarkName, partnerMode: block.partnerMode,
     timeCapSeconds: block.timeCapSeconds == null ? "" : String(block.timeCapSeconds), timeSlot: block.timeSlot ?? "",
     movements: block.movements.map(move => ({ id: newEditorId(), exerciseId: move.exerciseId, name: move.movementName, variants: structuredClone(move.variants), variantDetails: structuredClone(move.variantDetails ?? {}) })),
   }));
+}
+
+function sharedRxReps(block: WorkoutBlock): string {
+  if (block.movements.length === 0) return "";
+  const countsByMovement = block.movements.map(movement => (
+    movement.variantDetails?.RX?.setGroups.flatMap(group => group.targets) ?? movement.variants.RX ?? []
+  ).filter(target => target.kind === "REPETITIONS").map(target => target.value));
+  const counts = countsByMovement.flat();
+  return countsByMovement.every(values => values.length > 0) && counts.every(value => value === counts[0]) ? counts[0] : "";
 }
 export function copyBenchmark(source: { id: string; title: string; blocks: WorkoutBlock[] }): BoardSection[] {
   return blocksToSections(source.blocks).map(section => ({ ...section, id: newEditorId(), benchmarkId: source.id, benchmarkName: source.title,

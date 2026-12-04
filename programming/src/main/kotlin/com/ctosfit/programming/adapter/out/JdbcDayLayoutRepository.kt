@@ -128,33 +128,37 @@ private data class SectionFormatDocument(
     val rounds: Int? = null,
     val sets: Int? = null,
     val timeCapSeconds: Int? = null,
+    val repScheme: List<Int> = emptyList(),
+    val restBetweenRoundsSeconds: Int? = null,
 ) {
     fun toDomain(): WorkoutFormat = when (kind) {
         "REST" -> WorkoutFormat.Rest(requireNotNull(durationSeconds))
-        "AMRAP" -> WorkoutFormat.Amrap(requireNotNull(durationSeconds))
+        "AMRAP" -> WorkoutFormat.Amrap(requireNotNull(durationSeconds), restBetweenRoundsSeconds)
         "EMOM" -> WorkoutFormat.Emom(requireNotNull(intervalSeconds), requireNotNull(intervalCount))
-        "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds)
+        "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds, repScheme)
         "TABATA" -> WorkoutFormat.Tabata(requireNotNull(workSeconds), requireNotNull(restSeconds), requireNotNull(rounds))
         "INTERVALS" -> WorkoutFormat.Intervals(requireNotNull(rounds), requireNotNull(workSeconds), requireNotNull(restSeconds))
         "ROUNDS_AND_REPS" -> WorkoutFormat.RoundsAndReps(rounds)
         "SETS_AND_REPS" -> WorkoutFormat.SetsAndReps(requireNotNull(sets), restSeconds)
         "CHIPPER" -> WorkoutFormat.Chipper(timeCapSeconds)
         "NOTES" -> WorkoutFormat.Notes
+        "FIND_1RM" -> WorkoutFormat.Find1Rm
         else -> throw IllegalStateException("Unsupported day layout format")
     }
 
     companion object {
         fun from(format: WorkoutFormat): SectionFormatDocument = when (format) {
             is WorkoutFormat.Rest -> SectionFormatDocument("REST", durationSeconds = format.durationSeconds)
-            is WorkoutFormat.Amrap -> SectionFormatDocument("AMRAP", durationSeconds = format.durationSeconds)
+            is WorkoutFormat.Amrap -> SectionFormatDocument("AMRAP", durationSeconds = format.durationSeconds, restBetweenRoundsSeconds = format.restBetweenRoundsSeconds)
             is WorkoutFormat.Emom -> SectionFormatDocument("EMOM", intervalSeconds = format.intervalSeconds, intervalCount = format.intervalCount)
-            is WorkoutFormat.ForTime -> SectionFormatDocument("FOR_TIME", timeCapSeconds = format.timeCapSeconds)
+            is WorkoutFormat.ForTime -> SectionFormatDocument("FOR_TIME", timeCapSeconds = format.timeCapSeconds, repScheme = format.repScheme)
             is WorkoutFormat.Tabata -> SectionFormatDocument("TABATA", workSeconds = format.workSeconds, restSeconds = format.restSeconds, rounds = format.rounds)
             is WorkoutFormat.Intervals -> SectionFormatDocument("INTERVALS", rounds = format.rounds, workSeconds = format.workSeconds, restSeconds = format.restSeconds)
             is WorkoutFormat.RoundsAndReps -> SectionFormatDocument("ROUNDS_AND_REPS", rounds = format.rounds)
             is WorkoutFormat.SetsAndReps -> SectionFormatDocument("SETS_AND_REPS", sets = format.sets, restSeconds = format.restSeconds)
             is WorkoutFormat.Chipper -> SectionFormatDocument("CHIPPER", timeCapSeconds = format.timeCapSeconds)
             WorkoutFormat.Notes -> SectionFormatDocument("NOTES")
+            WorkoutFormat.Find1Rm -> SectionFormatDocument("FIND_1RM")
         }
     }
 }

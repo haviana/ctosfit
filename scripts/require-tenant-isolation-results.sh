@@ -14,12 +14,13 @@ results = Path(sys.argv[1])
 # PostgreSqlTenantIsolationTest: exercises, workout drafts, publications, results,
 # memberships, inactive memberships, athlete-token versus owner/coach membership,
 # selected-box header, format/publication round-trip, structured editor and nested
-# exercise scope, stale edits and audience rollback, and roleBoundaries() invocations.
+# exercise scope, stale edits and audience rollback, four WOD pattern persistence,
+# and roleBoundaries() invocations.
 # ExerciseTenantIsolationIntegrationTest: box onboarding, owner retention, repository
 # owner/reactivation, exercise isolation, publication and result path, per-box library
 # copies, and private-training visibility.
 required = {
-    "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 31,
+    "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 32,
     "TEST-com.ctosfit.security.ExerciseTenantIsolationIntegrationTest.xml": 7,
 }
 total = 0

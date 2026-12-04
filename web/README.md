@@ -32,10 +32,16 @@ The browser flow uses OIDC state, nonce, and PKCE. The bearer token is stored on
 
 Choose Coach to create an exercise, create a structured workout draft, and publish a dated immutable snapshot. Choose Athlete to view the selected date's published workouts, submit a typed result linked to its publication, and review history and comparable personal bests. Actions call the authenticated API and do not write to the fictional demo.
 
-The demo at **Explore the demo** remains isolated from the API and uses sample Northline data only.
+In the coach workspace, add movements in **Library** or from the programming library panel. In **Program**, create a section, drag a library movement into it, or select a section and use **Add**. Choose **Sets x Reps** to enter sets and reps on the section. The section reps apply to each movement's RX prescription; Scaled and RX+ remain editable below. Save the workout to create a draft; publishing remains a separate coach action.
+
+The editor's visual direction is recorded in the [Training Ledger canvas study](../docs/design/training-ledger.png) and its [design philosophy](../docs/design/training-ledger.md).
+
+The landing page walkthrough at **Explore the demo** remains isolated from the API and uses sample Northline data only. The signed-out `/coach` board can save a browser-local demo workout and show it on **Today**; it does not save to a box. Sign in from **Account** to create a separate authenticated workout draft in the box editor. Demo movements are fictional and are not imported into a box.
 
 ## Structured workout editor (WOD-20)
 
 Coaches can reopen saved server drafts, edit ordered sections and movements, and save before explicitly publishing a snapshot. Setting a date does not publish a draft. The library lets coaches create missing movements. Save a named benchmark workout as a draft, then insert an independent copy through the editor benchmark selector. Day layouts remain reusable outlines.
 
 Prescriptions support Scaled, RX and RX+, grouped sets, explicit targets and loads, variant movement choices and timing, and unscored rest/notes. Percentage loads display the prescribed percentage of the matching movement's 1RM; athlete-specific calculations are deferred to WOD-67. Existing Beginner data is preserved.
+
+For common WODs, choose a **Workout pattern** on the section and add movements in order. **For Time** accepts a shared rep ladder such as `21-15-9`; enter Thruster's RX loads as `43` kg for men and `23` kg for women, then add Pull-Up. **EMOM** asks for interval length and count; add Toes-to-Bar (`3` reps), Power Clean (`2` reps, `100/80` kg), and Double-Under (`50` reps). Every listed movement repeats each interval. **Find 1RM** accepts a Back Squat movement and records the athlete's heaviest load. **AMRAP** asks for a duration and optional rest between rounds; add Double-Under (`100` reps), Bar Muscle-Up (`10` reps), and Handstand Walk (`100` meters), then set round rest to `60` seconds. The WOD preview updates as the section is edited. EMOM interval count and AMRAP duration are required before saving.
