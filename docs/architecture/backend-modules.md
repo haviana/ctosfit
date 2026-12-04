@@ -1,6 +1,8 @@
 # Backend module boundaries
 
-The Gradle build is a modular monolith: `app` is the single Spring Boot entry point and the six domain modules are Kotlin/JVM libraries. The app depends on each module; domain modules do not depend on the app or on one another. This keeps module ownership explicit while the first capabilities are bootstrapped.
+Ownership below is still the rule. The implemented layout, including which modules already contain HTTP and JDBC adapters, is in [system architecture](system.md). `performance` has no sources yet. Personal bests are implemented in `results`.
+
+The Gradle build is a modular monolith: `app` is the single Spring Boot entry point and the six domain modules are Kotlin/JVM libraries. The app depends on each module; domain modules do not depend on the app or on one another.
 
 | Gradle project | Owns | Boundary guidance |
 | --- | --- | --- |
@@ -19,4 +21,4 @@ The Gradle build is a modular monolith: `app` is the single Spring Boot entry po
 - Domain rules should remain independent of Spring, HTTP and persistence frameworks where practical.
 - Shared primitives require a specific cross-module use case; avoid creating a general-purpose dumping ground.
 
-The initial modules are deliberately dependency-free Kotlin libraries. Persistence, authentication, API endpoints and module-to-module contracts will be introduced with their owning capabilities in later work.
+`identity` and `box` do not depend on Spring. `exercise`, `programming`, and `results` depend on Spring Web because their HTTP adapters live in those modules. JDBC adapters and the Flyway schema already exist. Cross-module calls are wired in `app` through inbound ports, as described in [system architecture](system.md).

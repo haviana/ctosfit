@@ -1,5 +1,7 @@
 # Architecture Overview
 
+The implemented system is described in [system architecture](system.md). This page is the original direction note. Where it names a library, a module, or an observability stack, check that page before treating the line as current.
+
 ## Direction
 Start with a **modular monolith**. The product is early, the team is small and domain boundaries are still being validated. A distributed system would add cost without demonstrated need.
 
