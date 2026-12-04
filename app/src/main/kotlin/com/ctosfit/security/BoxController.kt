@@ -5,6 +5,8 @@ import com.ctosfit.box.domain.BoxProfile
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -24,7 +26,9 @@ data class BoxResponse(val id: String, val name: String, val timeZone: String) {
 
 @RestController
 @RequestMapping("/api/boxes")
+@Tag(name = "Boxes", description = "Create a box for the authenticated user.")
 class BoxController(private val createBox: CreateBox) {
+    @Operation(summary = "Create a box and its first owner membership")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@Valid @RequestBody request: CreateBoxRequest): BoxResponse =

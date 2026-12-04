@@ -29,6 +29,8 @@ Gradle 9.7.0 is used because it supports running on Java 25 and remains within t
 
 Spring Boot starters and Jackson are intentionally declared without individual versions. The consuming module imports `libs.spring.boot.dependencies` using Gradle's `platform(...)`, so the Spring Boot BOM selects a compatible set of transitive versions.
 
+`springdoc-openapi` is not on that BOM. `springdoc-openapi` 3.2.1 is declared in the catalog because that release is built on Spring Boot 4.2.0. HTTP adapters that only need tags and summaries depend on `swagger-annotations` 3.0.0, the swagger-core line springdoc 3.2.1 uses. Bump those two together when upgrading Spring Boot.
+
 Each module that directly consumes Spring Boot-managed libraries must import the BOM in its own dependency configuration. Do not rely on an application module's platform to manage dependencies in another Gradle project.
 
 ## Internal modules versus external libraries

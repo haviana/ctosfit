@@ -55,6 +55,8 @@ services:
         value: https://ctosfit-web-dev-jwm1.onrender.com
       - key: CTOSFIT_OIDC_ENABLED
         value: "false"
+      - key: CTOSFIT_OPENAPI_ENABLED
+        value: "false"
       - key: CTOSFIT_OIDC_ISSUER_URI
         sync: false
       - key: CTOSFIT_OIDC_CLIENT_ID

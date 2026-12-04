@@ -5,6 +5,8 @@ import com.ctosfit.identity.application.port.`in`.MembershipInvitation
 import com.ctosfit.identity.application.service.InvitationNotFoundException
 import com.ctosfit.identity.domain.Role
 import com.ctosfit.identity.domain.UserId
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
@@ -24,15 +26,18 @@ data class AcceptInvitationRequest(@field:NotBlank val token: String)
 
 @RestController
 @RequestMapping("/api")
+@Tag(name = "Membership invitations", description = "Single-use invitations that attach an authenticated user to a box.")
 class MembershipInvitationController(
     private val invitations: InviteMembership,
     private val authenticatedUserProvider: com.ctosfit.box.application.port.out.AuthenticatedUserProvider,
 ) {
+    @Operation(summary = "Create a membership invitation")
     @PostMapping("/box-owner/invitations")
     @ResponseStatus(HttpStatus.CREATED)
     fun invite(@Valid @RequestBody request: InvitationRequest): InvitationResponse =
         InvitationResponse.from(invitations.invite(request.email, request.role))
 
+    @Operation(summary = "Accept a membership invitation")
     @PostMapping("/invitations/accept")
     fun accept(@Valid @RequestBody request: AcceptInvitationRequest): Map<String, String> {
         val membership = invitations.accept(request.token, UserId(authenticatedUserProvider.currentUserId().value))

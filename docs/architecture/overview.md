@@ -51,7 +51,7 @@ PostgreSQL Row-Level Security may be evaluated as defense in depth, considering 
 Use versioned database migrations. Keep editable drafts separate from immutable published snapshots. A publication stores the exact prescribed workout; results reference the publication, not a mutable draft. Use explicit score types and units. Wrap multi-record state transitions such as publication in transactions.
 
 ## API and frontend
-Design REST endpoints around application capabilities, not direct table CRUD. Maintain an OpenAPI contract. Validate input at boundaries and enforce invariants in domain/application layers. Frontend routes reflect admin/coach/athlete capabilities; hiding a UI control is never a security boundary.
+Design REST endpoints around application capabilities, not direct table CRUD. Maintain an OpenAPI contract. The app module serves a generated document and Swagger UI when `ctosfit.openapi.enabled` is true; `docs/api/openapi.yaml` stays the authored sketch. Validate input at boundaries and enforce invariants in domain/application layers. Frontend routes reflect admin/coach/athlete capabilities; hiding a UI control is never a security boundary.
 
 ## Testing
 Domain tests for workout validation, publication and score comparison; application tests for use cases; PostgreSQL integration tests; tenant-isolation tests; API auth/validation tests; end-to-end coach publication and athlete result logging. The tenant-isolation suites use Testcontainers against PostgreSQL and are described in [tenant isolation](tenant-isolation.md).

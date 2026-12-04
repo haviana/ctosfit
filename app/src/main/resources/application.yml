@@ -28,6 +28,8 @@ ctosfit:
       issuer-uri: ${CTOSFIT_OIDC_ISSUER_URI:}
       client-id: ${CTOSFIT_OIDC_CLIENT_ID:}
       client-secret: ${CTOSFIT_OIDC_CLIENT_SECRET:}
+  openapi:
+    enabled: ${CTOSFIT_OPENAPI_ENABLED:false}
 server:
   shutdown: graceful
 management:
@@ -43,3 +45,10 @@ info:
   app:
     name: CTOSFit
     description: Cross-training programming and results platform
+springdoc:
+  api-docs:
+    enabled: ${ctosfit.openapi.enabled:false}
+  swagger-ui:
+    enabled: ${ctosfit.openapi.enabled:false}
+    disable-swagger-default-url: true
+  paths-to-exclude: /error

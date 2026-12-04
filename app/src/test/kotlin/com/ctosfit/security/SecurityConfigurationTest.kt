@@ -45,6 +45,16 @@ class SecurityConfigurationTest @Autowired constructor(
     }
 
     @Test
+    fun openApiEndpointsStayClosedWhenTheOidcClientIsEnabled() {
+        listOf("/v3/api-docs", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/index.html").forEach { path ->
+            mockMvc.perform(get(path))
+                .andExpect(status().is3xxRedirection)
+            mockMvc.perform(get(path).with(jwt().authorities(SimpleGrantedAuthority("BOX_OWNER"))))
+                .andExpect(status().isForbidden)
+        }
+    }
+
+    @Test
     fun anonymousRequestsToApiAreUnauthorized() {
         mockMvc.perform(get("/api/box-owner/probe"))
             .andExpect(status().isUnauthorized)

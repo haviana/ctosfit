@@ -29,6 +29,10 @@ OIDC mode is `CTOSFIT_AUTH_MODE=oidc` plus `CTOSFIT_SECURITY_ISSUER_URI`, `CTOSF
 
 Health endpoint: http://localhost:8080/actuator/health
 
+The `local` profile turns on generated API docs. Swagger UI is http://localhost:8080/swagger-ui.html. The OpenAPI document is http://localhost:8080/v3/api-docs (YAML at http://localhost:8080/v3/api-docs.yaml). The same switch is `CTOSFIT_OPENAPI_ENABLED=true`, which sets `ctosfit.openapi.enabled`. That property also enables springdoc and allows those paths through Spring Security. The default is false, so a deployment that does not set the variable does not serve the document or the UI. Leave it unset in production. The document describes bearer JWT authentication and does not contain signing secrets.
+
+`docs/api/openapi.yaml` is the authored contract sketch. Swagger UI reflects the controllers in the running process.
+
 The `local` profile loads `app/src/main/resources/application-local.properties` and uses the PostgreSQL instance from `docker-compose.yml`.
 
 Import as a Gradle project and select JDK 25 as the Gradle JVM and project toolchain.

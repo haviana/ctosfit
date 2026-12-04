@@ -1,3 +1,5 @@
+# Authored contract sketch. The running API serves a generated document at
+# /v3/api-docs when ctosfit.openapi.enabled is true. See docs/development/local-development.md.
 openapi: 3.1.0
 info:
   title: Ctosfit API

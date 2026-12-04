@@ -1,6 +1,7 @@
 package com.ctosfit.security
 
 import com.ctosfit.identity.domain.Role
+import com.ctosfit.openapi.OpenApiPaths
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -71,10 +72,14 @@ class SecurityConfiguration {
         http: HttpSecurity,
         clientRegistrations: ObjectProvider<ClientRegistrationRepository>,
         oidcRoleAuthoritiesMapper: GrantedAuthoritiesMapper,
+        @Value("\${ctosfit.openapi.enabled:false}") openApiEnabled: Boolean,
     ): SecurityFilterChain {
         http.authorizeHttpRequests {
             it.requestMatchers("/", "/actuator/health", "/actuator/health/**").permitAll()
             it.requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
+            if (openApiEnabled) {
+                it.requestMatchers(*OpenApiPaths.MATCHERS).permitAll()
+            }
             it.anyRequest().denyAll()
         }
 

@@ -27,7 +27,7 @@ metadata and its movement metric/prescription indexes are stored in relational t
 results. It requires box scope and returns the exact published snapshot with stable
 exercise-based metric IDs and prescription variants available across all movements.
 
-The HTTP adapter exposes:
+The HTTP adapter exposes the routes below and carries OpenAPI tags and summaries. The app module serves the generated document.
 
 - `POST /api/coaches/workouts` to create a draft with optional structured blocks.
 - `PUT /api/coaches/workouts/{id}/title`, `POST /api/coaches/workouts/{id}/blocks`,

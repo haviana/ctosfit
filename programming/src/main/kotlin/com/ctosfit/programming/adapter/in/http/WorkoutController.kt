@@ -34,6 +34,8 @@ import com.ctosfit.programming.domain.WorkoutVisibility
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import java.util.UUID
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -236,6 +238,7 @@ fun interface WorkoutDraftTransaction {
 }
 
 @RestController
+@Tag(name = "Workouts", description = "Coach drafts and publication, plus the athlete view of published sessions.")
 class WorkoutController(
     private val createWorkoutDraft: CreateWorkoutDraft,
     private val editWorkoutDraft: EditWorkoutDraft,
@@ -249,6 +252,7 @@ class WorkoutController(
     private val currentCoachContextProvider: CurrentCoachContextProvider,
     private val draftTransaction: WorkoutDraftTransaction = WorkoutDraftTransaction { it() },
 ) {
+    @Operation(summary = "Create a workout draft")
     @PostMapping("/api/coaches/workouts")
     fun create(@RequestBody request: CreateWorkoutRequest): ResponseEntity<WorkoutDraftResponse> {
         val blocks = request.templateId?.let { templateId ->
@@ -271,9 +275,11 @@ class WorkoutController(
         return ResponseEntity.status(HttpStatus.CREATED).body(draft.toResponse())
     }
 
+    @Operation(summary = "List workout drafts")
     @GetMapping("/api/coaches/workouts")
     fun listDrafts(): List<WorkoutDraftResponse> = getWorkoutDraft.list().map { it.toResponse() }
 
+    @Operation(summary = "Replace a workout draft")
     @PutMapping("/api/coaches/workouts/{workoutId}")
     fun replaceDraft(@PathVariable workoutId: String, @RequestBody request: CreateWorkoutRequest): WorkoutDraftResponse =
         draftTransaction.save {
@@ -283,10 +289,12 @@ class WorkoutController(
             request.audience?.let { assignWorkoutAudience.assign(saved.id, it.toDomain()) } ?: saved
         }.toResponse()
 
+    @Operation(summary = "Read a workout draft")
     @GetMapping("/api/coaches/workouts/{workoutId}")
     fun getDraft(@PathVariable workoutId: String): WorkoutDraftResponse =
         getWorkoutDraft.get(WorkoutId(workoutId)).toResponse()
 
+    @Operation(summary = "Assign who can see a workout draft")
     @PutMapping("/api/coaches/workouts/{workoutId}/audience")
     fun assignAudience(
         @PathVariable workoutId: String,
@@ -294,18 +302,21 @@ class WorkoutController(
     ): WorkoutDraftResponse = assignWorkoutAudience.assign(WorkoutId(workoutId), request.toDomain()).toResponse()
 
 
+    @Operation(summary = "Read the coach schedule for a date")
     @GetMapping("/api/coaches/schedule")
     fun getCoachSchedule(@RequestParam("date") date: LocalDate): List<WorkoutPublicationResponse> {
         val boxId = currentCoachContextProvider.currentCoachContext().boxId
         return getScheduledWorkoutSnapshots.get(boxId, date).map(WorkoutPublicationResponse::from)
     }
 
+    @Operation(summary = "Rename a workout draft")
     @PutMapping("/api/coaches/workouts/{workoutId}/title")
     fun rename(
         @PathVariable workoutId: String,
         @RequestBody request: RenameWorkoutRequest,
     ): WorkoutDraftResponse = editWorkoutDraft.rename(WorkoutId(workoutId), request.title).toResponse()
 
+    @Operation(summary = "Add a block to a workout draft")
     @PostMapping("/api/coaches/workouts/{workoutId}/blocks")
     fun addBlock(
         @PathVariable workoutId: String,
@@ -315,6 +326,7 @@ class WorkoutController(
         return editWorkoutDraft.addBlock(WorkoutId(workoutId), block, request.position).toResponse()
     }
 
+    @Operation(summary = "Replace a block on a workout draft")
     @PutMapping("/api/coaches/workouts/{workoutId}/blocks/{blockId}")
     fun replaceBlock(
         @PathVariable workoutId: String,
@@ -326,6 +338,7 @@ class WorkoutController(
         request.toDomain(WorkoutBlockId(blockId)),
     ).toResponse()
 
+    @Operation(summary = "Move a block within a workout draft")
     @PatchMapping("/api/coaches/workouts/{workoutId}/blocks/{blockId}/position")
     fun moveBlock(
         @PathVariable workoutId: String,
@@ -337,6 +350,7 @@ class WorkoutController(
         request.position,
     ).toResponse()
 
+    @Operation(summary = "Remove a block from a workout draft")
     @DeleteMapping("/api/coaches/workouts/{workoutId}/blocks/{blockId}")
     fun removeBlock(
         @PathVariable workoutId: String,
@@ -346,6 +360,7 @@ class WorkoutController(
         WorkoutBlockId(blockId),
     ).toResponse()
 
+    @Operation(summary = "Publish a workout draft")
     @PostMapping("/api/coaches/workouts/{workoutId}/publish")
     fun publish(
         @PathVariable workoutId: String,
@@ -354,12 +369,14 @@ class WorkoutController(
         publishWorkout.publish(WorkoutId(workoutId), request.scheduledFor),
     )
 
+    @Operation(summary = "Read published workouts for a date")
     @GetMapping("/api/athletes/workouts")
     fun getScheduledWorkouts(@RequestParam("date") date: LocalDate): List<WorkoutPublicationResponse> {
         val boxId = currentBoxContextProvider.currentBoxId()
         return getScheduledWorkoutSnapshots.get(boxId, date).map(WorkoutPublicationResponse::from)
     }
 
+    @Operation(summary = "Read one published workout")
     @GetMapping("/api/athletes/publications/{publicationId}")
     fun getPublication(@PathVariable publicationId: String): ResponseEntity<WorkoutPublicationResponse> {
         val boxId = currentBoxContextProvider.currentBoxId()

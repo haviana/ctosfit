@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.spring.boot.starter.security)
     implementation(libs.spring.boot.starter.oauth2.client)
     implementation(libs.spring.boot.starter.oauth2.resource.server)
+    implementation(libs.springdoc.openapi.starter.webmvc.ui)
+    implementation(libs.swagger.annotations)
     implementation(libs.jackson.module.kotlin)
     implementation(libs.kotlin.reflect)
 

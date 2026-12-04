@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.security.SecurityRequirements
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import java.time.Instant
@@ -42,23 +45,29 @@ data class PendingInviteResponse(val id: String, val email: String, val role: St
 data class InvitePreviewResponse(val email: String, val role: String)
 
 @RestController
+@Tag(name = "Authentication", description = "Local sign-in, account-invite acceptance, and the current account.")
 class AuthController(
     private val login: Login,
     private val acceptInvite: AcceptAccountInvite,
     private val currentUser: CurrentUser,
 ) {
+    @Operation(summary = "Sign in with email and password")
+    @SecurityRequirements
     @PostMapping("/api/auth/login")
     fun login(@RequestBody request: LoginRequest): ResponseEntity<AccessTokenResponse> {
         val token = login.login(request.email.orEmpty(), request.password.orEmpty())
         return noStore(token.toResponse())
     }
 
+    @Operation(summary = "Accept an account invite and receive an access token")
+    @SecurityRequirements
     @PostMapping("/api/auth/accept-invite")
     fun accept(@RequestBody request: AcceptInviteRequest): ResponseEntity<AccessTokenResponse> {
         val token = acceptInvite.accept(request.token.orEmpty(), request.name.orEmpty(), request.password.orEmpty())
         return noStore(token.toResponse())
     }
 
+    @Operation(summary = "Read the authenticated account")
     @GetMapping("/api/auth/me")
     fun me(): ResponseEntity<CurrentAccountResponse> {
         val user = currentUser.require()
@@ -67,7 +76,9 @@ class AuthController(
 }
 
 @RestController
+@Tag(name = "Account invites", description = "Invite-only account creation. The preview is public; management requires a box owner or coach.")
 class AccountInviteController(private val invites: ManageAccountInvites) {
+    @Operation(summary = "Create an account invite")
     @PostMapping("/api/invites")
     fun create(@RequestBody request: CreateInviteRequest): ResponseEntity<CreatedInviteResponse> {
         val role = request.role?.let { value -> Role.entries.firstOrNull { it.name == value } }
@@ -78,17 +89,21 @@ class AccountInviteController(private val invites: ManageAccountInvites) {
         )
     }
 
+    @Operation(summary = "List pending account invites")
     @GetMapping("/api/invites")
     fun list(): ResponseEntity<List<PendingInviteResponse>> = noStore(
         invites.listPending().map { PendingInviteResponse(it.id, it.email, it.role.name, it.expiresAt, it.createdAt) },
     )
 
+    @Operation(summary = "Revoke a pending account invite")
     @DeleteMapping("/api/invites/{id}")
     fun revoke(@PathVariable id: String): ResponseEntity<Void> {
         invites.revoke(id)
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build()
     }
 
+    @Operation(summary = "Preview an account invite")
+    @SecurityRequirements
     @GetMapping("/api/invites/{token}")
     fun preview(@PathVariable token: String): ResponseEntity<InvitePreviewResponse> {
         val preview = invites.preview(token)

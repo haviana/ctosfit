@@ -10,6 +10,8 @@ The development API uses local accounts (`CTOSFIT_AUTH_MODE=local`). `CTOSFIT_AU
 
 Leave `CTOSFIT_OIDC_ENABLED` false. OIDC issuer, JWK, and audience values stay `sync: false` for a later provider switch. Never commit the JWT secret, the bootstrap password, or a client secret.
 
+Leave `CTOSFIT_OPENAPI_ENABLED` unset or `false`. The API then refuses `/v3/api-docs` and Swagger UI. Set it to `true` only for a temporary look at the route map, then turn it off again. Do not put a JWT secret or client secret into the OpenAPI description.
+
 `render.yaml` wires the database through separate `fromDatabase` properties: host, port, database, user, and password. Those become `CTOSFIT_DATABASE_HOST`, `CTOSFIT_DATABASE_PORT`, `CTOSFIT_DATABASE_NAME`, `CTOSFIT_DATABASE_USERNAME`, and `CTOSFIT_DATABASE_PASSWORD`. The API then builds `jdbc:postgresql://host:port/database` and passes the user and password as their own datasource settings. Flyway uses that same datasource.
 
 If the live service instead has `CTOSFIT_DATABASE_URL` set to Render's connection string (`postgresql://user:password@host/database`, with the port when Render includes one, or the same value already prefixed with `jdbc:`), the app splits the user and password out of that string at startup and uses port 5432 when the string omits it. It does not print the URL or the password. A Blueprint sync is not required for this. Leave the dashboard variables as they are when `CTOSFIT_DATABASE_URL` is that connection string and the username and password variables are unset. An explicit `CTOSFIT_DATABASE_USERNAME` or `CTOSFIT_DATABASE_PASSWORD` overrides the value embedded in the URL, so do not set those two to a different account.
@@ -41,7 +43,7 @@ Optional repository variables override the name lookup when a service id is alre
 
 1. Push `render.yaml` and `Dockerfile` to the intended branch.
 2. Create or update the Blueprint in the confirmed Render workspace. After the sync, confirm both services keep automatic deploys off.
-3. On the API service, set `CTOSFIT_AUTH_JWT_SECRET` (32 bytes or more), `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL`, and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD`. Confirm `CTOSFIT_AUTH_MODE=local`, the web origin on `CTOSFIT_WEB_ALLOWED_ORIGINS`, and `CTOSFIT_WEB_PUBLIC_URL`. On the web service, set `VITE_AUTH_MODE=local` and rebuild. Leave OIDC disabled.
+3. On the API service, set `CTOSFIT_AUTH_JWT_SECRET` (32 bytes or more), `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL`, and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD`. Confirm `CTOSFIT_AUTH_MODE=local`, the web origin on `CTOSFIT_WEB_ALLOWED_ORIGINS`, and `CTOSFIT_WEB_PUBLIC_URL`. On the web service, set `VITE_AUTH_MODE=local` and rebuild. Leave OIDC disabled and leave `CTOSFIT_OPENAPI_ENABLED` false.
 4. Confirm the `RENDER_API_KEY` secret is present. Add `RENDER_SERVICE_ID_API` or `RENDER_SERVICE_ID_WEB` only when the name lookup should be skipped.
 5. Merge to `main` and wait for CI and Quality to succeed. The Deploy workflow then starts both services. To deploy the current `main` commit by hand, run the Deploy workflow on `main`.
 6. Verify `https://ctosfit-api-dev-jwm1.onrender.com/actuator/health/readiness` returns HTTP 200.
