@@ -1,5 +1,7 @@
-const screens = ["sign-in", "studio", "week", "athlete", "history"];
+const screens = ["home", "sign-in", "studio", "week", "athlete", "history"];
+const inPage = ["preview", "features", "pilot"];
 const titles = {
+  home: "For CrossFit boxes",
   "sign-in": "Sign in",
   studio: "Coach studio",
   week: "Week",
@@ -45,7 +47,9 @@ const levels = {
 
 function currentScreen() {
   const name = location.hash.replace("#", "");
-  return screens.includes(name) ? name : "sign-in";
+  if (screens.includes(name)) return name;
+  if (inPage.includes(name)) return "home";
+  return "home";
 }
 
 function showScreen() {
@@ -59,6 +63,8 @@ function showScreen() {
     if (screens.includes(id)) link.setAttribute("aria-current", id === name ? "page" : "false");
   });
   document.title = `Ctosfit — ${titles[name]}`;
+  const hash = location.hash.replace("#", "");
+  if (inPage.includes(hash)) document.getElementById(hash)?.scrollIntoView({ block: "start" });
 }
 
 function bindText(name, value) {
@@ -119,6 +125,12 @@ function validTime(value) {
 }
 
 if (new URLSearchParams(location.search).has("clean")) document.body.classList.add("clean");
+
+document.getElementById("pilot-form")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  event.currentTarget.hidden = true;
+  document.getElementById("pilot-thanks").hidden = false;
+});
 
 document.getElementById("signin-form")?.addEventListener("submit", (event) => {
   event.preventDefault();

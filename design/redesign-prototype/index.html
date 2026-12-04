@@ -15,6 +15,7 @@
     <strong>Prototype</strong>
     <span>Sample Northline data. Nothing is saved to Ctosfit.</span>
     <nav class="proto-links" aria-label="Prototype views">
+      <a class="nav-link" href="#home">Home</a>
       <a class="nav-link" href="#sign-in">Sign in</a>
       <a class="nav-link" href="#studio">Studio</a>
       <a class="nav-link" href="#week">Week</a>
@@ -24,9 +25,119 @@
   </header>
 
   <main id="main">
-    <section class="screen signin" data-screen="sign-in">
+    <section class="screen home" data-screen="home">
+      <header class="home-bar">
+        <a class="wordmark" href="#home"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
+        <nav class="home-nav" aria-label="Landing">
+          <a href="#features">Features</a>
+          <a href="#pilot">Pilot</a>
+          <a class="button button-accent" href="#sign-in">Sign in</a>
+        </nav>
+      </header>
+
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="kicker">For CrossFit boxes</p>
+          <h1>Coaches program.<br><span class="mark-line">Athletes log.</span></h1>
+          <p class="lede">One home for the session on the board and the score on the floor. Coaches publish the workout. Athletes open that version and log the work.</p>
+          <div class="hero-actions">
+            <a class="button button-accent" href="#sign-in">Sign in</a>
+            <a class="button button-ghost" href="#preview">See the product</a>
+          </div>
+          <p class="fine">For the coach on the whiteboard and the athlete on the floor.</p>
+        </div>
+
+        <div class="preview-stage" id="preview">
+          <article class="mini-studio">
+            <header>
+              <p class="kicker">Studio · Friday</p>
+              <span class="pill pill-live"><i></i> Published v3</span>
+            </header>
+            <h2>White line</h2>
+            <p>Front squat, then 5 rounds for time. One snapshot for every class.</p>
+            <div class="mini-grid" role="table" aria-label="Prescriptions for White line">
+              <span></span><span>RX</span><span>Scaled</span><span>Beginner</span>
+              <span>Squat</span><span>5×3 · 80%</span><span>5×3 · 65%</span><span>5×8 goblet</span>
+              <span>Run</span><span>400 m</span><span>300 m</span><span>200 m row</span>
+              <span>OHS</span><span>15 · 43/29</span><span>15 · 29/20</span><span>12 · bar</span>
+            </div>
+            <a class="text-link" href="#studio">Open the studio</a>
+          </article>
+          <aside class="home-phone" aria-label="Athlete view of White line">
+            <header><span><strong>Northline</strong><small>Fri 4 Dec · 06:30</small></span><span class="avatar">JR</span></header>
+            <p class="kicker">Published v3 · Coach Maya</p>
+            <h3>White line</h3>
+            <div class="home-seg" aria-hidden="true"><span>RX</span><span>Scaled</span><span>Beginner</span></div>
+            <div class="home-move"><b>400</b><span><strong>m run</strong><small>Every round</small></span></div>
+            <div class="home-move"><b>15</b><span><strong>Overhead squats</strong><small>43 / 29 kg</small></span></div>
+            <div class="home-log"><span>14:08</span><b>RX</b></div>
+            <a class="text-link" href="#athlete">Open the phone view</a>
+          </aside>
+        </div>
+      </div>
+
+      <section class="feature-band" id="features" aria-labelledby="feature-title">
+        <div class="band-head">
+          <p class="kicker">The workout, kept intact</p>
+          <h2 id="feature-title">From the board to the best.</h2>
+        </div>
+        <div class="feature-grid">
+          <article>
+            <span>01</span>
+            <h3>Programming studio</h3>
+            <p>Build the day in sections. Save a draft, then publish the snapshot the class sees.</p>
+          </article>
+          <article>
+            <span>02</span>
+            <h3>RX, Scaled, Beginner</h3>
+            <p>Three levels on the same workout, written out beside each other instead of buried in a form.</p>
+          </article>
+          <article>
+            <span>03</span>
+            <h3>Result logging</h3>
+            <p>Athletes save a typed score for that published version: time, load, or rounds and reps.</p>
+          </article>
+          <article>
+            <span>04</span>
+            <h3>History and PRs</h3>
+            <p>Past scores stay tied to the workout, the level, and the date. A personal best is marked.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="pilot" id="pilot" aria-labelledby="pilot-title">
+        <div>
+          <p class="kicker">Early access</p>
+          <h2 id="pilot-title">A pilot for a few boxes.</h2>
+          <p>There is no open registration. An owner or coach requests an invite, and membership decides what that person can open.</p>
+        </div>
+        <form class="pilot-form" id="pilot-form">
+          <label class="field">Box name
+            <input name="box" required maxlength="80" placeholder="Northline">
+          </label>
+          <label class="field">Email
+            <input name="email" type="email" required placeholder="maya@northline.example">
+          </label>
+          <button class="button button-accent" type="submit">Request a pilot</button>
+        </form>
+        <p class="pilot-thanks" id="pilot-thanks" role="status" hidden><strong>Example only.</strong> This does not send a request. A real invite would come from the box, not from this page.</p>
+      </section>
+
+      <footer class="home-footer">
+        <a class="wordmark" href="#home"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
+        <span>Training, in sync.</span>
+        <nav aria-label="Footer">
+          <a href="#sign-in">Sign in</a>
+          <a href="#studio">Coach studio</a>
+          <a href="#athlete">Athlete today</a>
+        </nav>
+        <small>© 2026 Ctosfit</small>
+      </footer>
+    </section>
+
+    <section class="screen signin" data-screen="sign-in" hidden>
       <div class="signin-copy">
-        <a class="wordmark" href="#sign-in"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
+        <a class="wordmark" href="#home"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
         <p class="kicker" style="margin-top:28px">Northline · Lisbon</p>
         <h1>Sign in.</h1>
         <p class="lede">Use the email on your invite. Owners, coaches and athletes land in the same box, with a different desk.</p>

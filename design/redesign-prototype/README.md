@@ -8,7 +8,7 @@ Open `index.html` in a browser, or serve this folder:
 python3 -m http.server 4173 --directory design/redesign-prototype
 ```
 
-Then open `http://127.0.0.1:4173/`. Views: `#sign-in`, `#studio`, `#week`, `#athlete`, `#history`. Add `?clean=1` to hide the prototype bar.
+Then open `http://127.0.0.1:4173/`. Views: `#home` (landing), `#sign-in`, `#studio`, `#week`, `#athlete`, `#history`. Add `?clean=1` to hide the prototype bar. The landing page links to sign-in.
 
 ## Direction
 
