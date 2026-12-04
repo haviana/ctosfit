@@ -1,0 +1,183 @@
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../design/redesign-prototype/fonts/barlow-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../design/redesign-prototype/fonts/barlow-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../design/redesign-prototype/fonts/barlow-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../design/redesign-prototype/fonts/barlow-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../design/redesign-prototype/fonts/barlow-condensed-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../design/redesign-prototype/fonts/barlow-condensed-700.woff2") format("woff2");
+}
+
+/* Workspace design tokens from the Ctosfit redesign prototype. */
+.app-shell {
+  --color-accent: #dff23a;
+  --color-accent-strong: #c6dc22;
+  --color-accent-ink: #14180c;
+  --color-ink: #141816;
+  --color-muted: #5c675f;
+  --color-line: #e1e6df;
+  --color-paper: #f3f4f0;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f8f4;
+  --color-dark: #0b0d0b;
+  --color-dark-2: #161a17;
+  --color-dark-3: #222823;
+  --color-dark-text: #f4f7f2;
+  --color-dark-muted: #c5cfc8;
+  --color-dark-line: #2c362f;
+  --color-danger: #ff5d5d;
+  --color-draft: #8a5a00;
+  --color-draft-bg: #fff1cc;
+  --color-live: #1d4d12;
+  --color-live-bg: #e7f6c4;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-ui: "Barlow", "Segoe UI", sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.75rem;
+  --text-score: 3.5rem;
+  --leading-tight: 0.95;
+  --leading-body: 1.45;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(16, 20, 18, 0.06);
+  --shadow-md: 0 16px 40px rgba(16, 20, 18, 0.1);
+  --space-rail: 232px;
+}
+
+
+.app-shell {
+  color-scheme: light;
+  --theme-navigation: var(--color-dark-2);
+  --theme-navigation-text: var(--color-dark-text);
+  --theme-navigation-muted: var(--color-dark-muted);
+  --theme-focus: var(--color-live);
+  --theme-control-border: #858f87;
+  --theme-error-text: #8f3528;
+  --theme-error-background: #fff0ed;
+  --theme-error-border: #efb9ac;
+
+  --paper: var(--color-paper);
+  --surface: var(--color-surface);
+  --surface-muted: var(--color-surface-2);
+  --ink: var(--color-ink);
+  --muted: var(--color-muted);
+  --border: var(--color-line);
+  --lime: var(--color-accent);
+  --dark: var(--color-dark-2);
+  --display: var(--font-display);
+  --body: var(--font-ui);
+
+  font: var(--text-md)/var(--leading-body) var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: var(--color-dark);
+  --surface: var(--color-dark-2);
+  --surface-muted: var(--color-dark-3);
+  --ink: var(--color-dark-text);
+  --muted: var(--color-dark-muted);
+  --border: var(--color-dark-line);
+  --theme-focus: var(--color-accent);
+  --theme-control-border: #77847a;
+  --theme-error-text: #ffb4ad;
+  --theme-error-background: #391e1d;
+  --theme-error-border: #8f4945;
+}
+
+.app-shell :focus-visible {
+  outline-color: var(--theme-focus);
+}
+
+.app-shell :is(.app-shell-sidebar, .app-shell-tabbar) :focus-visible {
+  outline-color: var(--color-accent);
+}
+
+.app-shell .button {
+  border-radius: var(--radius-sm);
+}
+
+.app-shell .skip-link,
+.app-shell .brand-mark,
+.app-shell .private-pill {
+  color: var(--color-accent-ink);
+}
+
+.app-shell .button-outline {
+  border-color: var(--theme-control-border);
+  color: var(--ink);
+}
+
+.app-shell .button-dark {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.app-shell .button-dark:hover {
+  background: var(--color-accent-strong);
+}
+
+.app-shell :is(
+  .connected-heading > div > p:last-child,
+  .auth-card p, .connected-card p, .connected-toolbar label,
+  .workspace-form label, .score-live-form label, .date-control,
+  .connected-session, .connected-hint, .live-list > p, .live-list-row span,
+  .live-list-row code, .publication-choice span, .publication-block > span,
+  .publication-block p, .board-kicker
+) {
+  color: var(--muted);
+}
+
+.app-shell .connected-icon {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
