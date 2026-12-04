@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d0b">
+  <link rel="icon" href="data:,">
+  <title>Ctosfit redesign prototype</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="sr-only" href="#main">Skip to content</a>
+  <noscript><p class="noscript">Turn on JavaScript to switch between the prototype views.</p></noscript>
+  <header class="proto-bar">
+    <strong>Prototype</strong>
+    <span>Sample Northline data. Nothing is saved to Ctosfit.</span>
+    <nav class="proto-links" aria-label="Prototype views">
+      <a class="nav-link" href="#sign-in">Sign in</a>
+      <a class="nav-link" href="#studio">Studio</a>
+      <a class="nav-link" href="#week">Week</a>
+      <a class="nav-link" href="#athlete">Athlete</a>
+      <a class="nav-link" href="#history">History</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="screen signin" data-screen="sign-in">
+      <div class="signin-copy">
+        <a class="wordmark" href="#sign-in"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
+        <p class="kicker" style="margin-top:28px">Northline · Lisbon</p>
+        <h1>Sign in.</h1>
+        <p class="lede">Use the email on your invite. Owners, coaches and athletes land in the same box, with a different desk.</p>
+        <form class="signin-form" id="signin-form">
+          <label class="field">Email
+            <input name="email" type="email" autocomplete="username" required placeholder="maya@northline.example">
+          </label>
+          <label class="field">Password
+            <input name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <button class="button button-accent" type="submit">Sign in</button>
+        </form>
+        <div class="signin-next" id="signin-next" hidden>
+          <p><strong>Example only.</strong> This screen does not check a password or open a session.</p>
+          <div class="signin-actions">
+            <a class="button button-accent" href="#studio">Coach desk</a>
+            <a class="button button-ghost" href="#athlete">Athlete workout</a>
+          </div>
+        </div>
+        <p class="fine">There is no open registration. An owner or coach sends the invite. The box you can open is decided by your membership, not by a box id typed here.</p>
+      </div>
+      <aside class="signin-preview" aria-label="Athlete preview of today’s workout">
+        <article class="preview-card">
+          <p class="kicker">Today · 06:30 · Published v3</p>
+          <h2>White line</h2>
+          <p>Coach Maya · For time, 5 rounds</p>
+          <div class="preview-move"><span><strong>Front squat</strong><span>5 × 3 · 80%</span></span><b>02</b></div>
+          <div class="preview-move"><span><strong>Run</strong><span>400 m</span></span><b>5×</b></div>
+          <div class="preview-move"><span><strong>Overhead squat</strong><span>15 reps · 43/29 kg</span></span><b>RX</b></div>
+        </article>
+      </aside>
+    </section>
+
+    <section class="screen desk" data-screen="studio" hidden>
+      <aside class="rail">
+        <a class="wordmark" href="#sign-in"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
+        <div class="rail-box"><strong>Northline</strong><span>Coach desk</span></div>
+        <nav aria-label="Coach">
+          <a class="nav-link" href="#week">Week</a>
+          <a class="nav-link" href="#studio">Studio</a>
+          <a class="nav-link" href="#athlete">Athlete preview</a>
+        </nav>
+        <div class="rail-user"><span class="avatar">MR</span><span><strong>Maya Ribeiro</strong><small>Coach</small></span></div>
+      </aside>
+      <div class="desk-main">
+        <header class="desk-bar">
+          <label class="title-field">Session
+            <input id="session-title" value="White line" maxlength="80">
+          </label>
+          <div class="desk-actions">
+            <span class="pill pill-live" id="publish-state"><i></i> Published v3</span>
+            <button class="button button-ghost" type="button" id="save-draft">Save draft</button>
+            <button class="button button-accent" type="button" id="publish">Publish snapshot</button>
+          </div>
+        </header>
+        <p class="kicker">Friday 4 December 2026 · 06:30, 12:00, 18:30 · Whole box</p>
+        <div class="studio">
+          <div class="board">
+            <label class="field coach-note">Coach note
+              <textarea maxlength="280">First round is a pace check. Break the overhead squats before the bar slows you down.</textarea>
+            </label>
+            <article class="block warmup">
+              <div class="block-head">
+                <span class="index-num">01</span>
+                <div><p class="kicker">Warm-up · 8:00 · Not scored</p><h2>Easy prep</h2></div>
+                <span class="block-meta">2 rounds</span>
+              </div>
+              <p>200 m easy row, 10 air squats, 8 PVC pass-throughs.</p>
+            </article>
+            <article class="block">
+              <div class="block-head">
+                <span class="index-num">02</span>
+                <div><p class="kicker">Strength · Sets × reps · Score load</p><h2>Front squat</h2></div>
+                <span class="block-meta">Rest 2:00</span>
+              </div>
+              <div class="rx-row rx-head"><span>Level</span><span>RX</span><span>Scaled</span><span>Beginner</span></div>
+              <div class="rx-row"><span>Work</span><span>5 × 3</span><span>5 × 3</span><span>5 × 8 goblet</span></div>
+              <div class="rx-row"><span>Load</span><span>80% · last set RPE 8</span><span>65%</span><span>Light dumbbell</span></div>
+            </article>
+            <article class="block">
+              <div class="block-head">
+                <span class="index-num">03</span>
+                <div><p class="kicker">Conditioning · For time · Score time</p><h2>5 rounds</h2></div>
+                <span class="block-meta">Cap 20:00</span>
+              </div>
+              <div class="rx-row rx-head"><span>Movement</span><span>RX</span><span>Scaled</span><span>Beginner</span></div>
+              <div id="metcon-moves">
+                <div class="rx-row"><span>Run / row</span><span>400 m run</span><span>300 m run</span><span>200 m row</span></div>
+                <div class="rx-row"><span>Overhead squat</span><span>15 · 43/29 kg</span><span>15 · 29/20 kg</span><span>12 · empty bar</span></div>
+              </div>
+            </article>
+            <p class="toast" id="studio-toast" role="status" hidden></p>
+          </div>
+          <aside class="library" aria-label="Movement library">
+            <h2>Library</h2>
+            <p>Add a movement to the conditioning block. Loads stay blank until a coach sets each level.</p>
+            <label class="sr-only" for="library-search">Search movements</label>
+            <input class="library-search" id="library-search" type="search" placeholder="Search movements">
+            <ul class="library-list" id="library-list">
+              <li><button class="lib-item" type="button" data-move="Back squat"><span>Back squat</span><small>Barbell</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Thruster"><span>Thruster</span><small>Barbell</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Pull-up"><span>Pull-up</span><small>Gymnastics</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Toes-to-bar"><span>Toes-to-bar</span><small>Gymnastics</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Burpee"><span>Burpee</span><small>Bodyweight</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Box jump"><span>Box jump</span><small>Bodyweight</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Kettlebell swing"><span>Kettlebell swing</span><small>Kettlebell</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Dumbbell snatch"><span>Dumbbell snatch</span><small>Dumbbell</small></button></li>
+              <li><button class="lib-item" type="button" data-move="Row"><span>Row</span><small>Cardio</small></button></li>
+            </ul>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen desk" data-screen="week" hidden>
+      <aside class="rail">
+        <a class="wordmark" href="#sign-in"><span class="mark" aria-hidden="true">C</span> ctosfit</a>
+        <div class="rail-box"><strong>Northline</strong><span>Coach desk</span></div>
+        <nav aria-label="Coach">
+          <a class="nav-link" href="#week">Week</a>
+          <a class="nav-link" href="#studio">Studio</a>
+          <a class="nav-link" href="#athlete">Athlete preview</a>
+        </nav>
+        <div class="rail-user"><span class="avatar">MR</span><span><strong>Maya Ribeiro</strong><small>Coach</small></span></div>
+      </aside>
+      <div class="desk-main">
+        <header class="week-head">
+          <div>
+            <p class="kicker">Programming · Week of 30 Nov</p>
+            <h1>30 Nov – 6 Dec</h1>
+          </div>
+          <div class="week-meta">
+            <span class="pill pill-live"><i></i> Published</span>
+            <span class="pill pill-draft"><i></i> Draft</span>
+          </div>
+        </header>
+        <div class="week-grid" role="group" aria-label="Week of 30 November 2026">
+          <button class="day" type="button" data-day="mon"><span class="day-date"><b>30</b><span>Mon</span></span><span class="session"><em>06:00 · 18:30</em><strong>Engine room</strong><span class="pill pill-live">Published</span></span></button>
+          <button class="day" type="button" data-day="tue"><span class="day-date"><b>1</b><span>Tue</span></span><span class="session"><em>06:00 · 12:00</em><strong>Pull complex</strong><span class="pill pill-live">Published</span></span></button>
+          <button class="day" type="button" data-day="wed"><span class="day-date"><b>2</b><span>Wed</span></span><span class="session"><em>06:00 · 18:30</em><strong>Grace</strong><span class="pill pill-live">Published</span></span></button>
+          <button class="day" type="button" data-day="thu"><span class="day-date"><b>3</b><span>Thu</span></span><span class="session"><em>06:00</em><strong>Squat cycle</strong><span class="pill pill-draft">Draft</span></span></button>
+          <button class="day is-today" type="button" data-day="fri"><span class="day-date"><b>4</b><span>Fri · Today</span></span><span class="session"><em>06:30 · 12:00 · 18:30</em><strong>White line</strong><span class="pill pill-live">Published</span></span></button>
+          <button class="day" type="button" data-day="sat"><span class="day-date"><b>5</b><span>Sat</span></span><span class="session"><em>10:00</em><strong>Team chipper</strong><span class="pill pill-draft">Draft</span></span></button>
+          <button class="day" type="button" data-day="sun"><span class="day-date"><b>6</b><span>Sun</span></span><span class="rest-note">Open gym. No class programmed.</span></button>
+        </div>
+        <article class="day-detail" data-day="mon" hidden>
+          <div class="detail-top"><div><p class="kicker">Monday 30 Nov · Published v2</p><h2>Engine room</h2><p>Back squat 5×5, then a 12-minute AMRAP.</p></div></div>
+          <div class="detail-parts"><span>Strength · load</span><span>AMRAP 12 · rounds + reps</span><span>10 cal row · 12 box jumps · 14 sit-ups</span></div>
+        </article>
+        <article class="day-detail" data-day="tue" hidden>
+          <div class="detail-top"><div><p class="kicker">Tuesday 1 Dec · Published v1</p><h2>Pull complex</h2><p>Weighted pull-up 5×3, then a 15-minute EMOM.</p></div></div>
+          <div class="detail-parts"><span>Strength · load</span><span>EMOM 15</span><span>Pull-up, push-up, air squat</span></div>
+        </article>
+        <article class="day-detail" data-day="wed" hidden>
+          <div class="detail-top"><div><p class="kicker">Wednesday 2 Dec · Published v1</p><h2>Grace</h2><p>30 clean and jerks for time. 60/43 kg RX.</p></div></div>
+          <div class="detail-parts"><span>Benchmark · time</span><span>RX 60/43 kg</span><span>Scaled 43/30 kg</span></div>
+        </article>
+        <article class="day-detail" data-day="thu" hidden>
+          <div class="detail-top"><div><p class="kicker">Thursday 3 Dec · Draft</p><h2>Squat cycle</h2><p>Athletes still see Wednesday until this draft is published.</p></div></div>
+          <div class="detail-parts"><span>Back squat 5×5 @ 75%</span><span>Not on the floor yet</span></div>
+        </article>
+        <article class="day-detail" data-day="fri">
+          <div class="detail-top">
+            <div><p class="kicker">Friday 4 Dec · Published v3 · Today</p><h2>White line</h2><p>Front squat, then 5 rounds for time. Same snapshot at 06:30, 12:00 and 18:30.</p></div>
+            <a class="button button-accent" href="#studio">Open in studio</a>
+          </div>
+          <div class="detail-parts"><span>Warm-up · not scored</span><span>Front squat · load</span><span>For time · 20:00 cap</span></div>
+        </article>
+        <article class="day-detail" data-day="sat" hidden>
+          <div class="detail-top"><div><p class="kicker">Saturday 5 Dec · Draft</p><h2>Team chipper</h2><p>Pairs. Shared score. Still a draft, so Saturday is empty for athletes.</p></div></div>
+          <div class="detail-parts"><span>Partner · shared work</span><span>Draft</span></div>
+        </article>
+        <article class="day-detail" data-day="sun" hidden>
+          <div class="detail-top"><div><p class="kicker">Sunday 6 Dec</p><h2>Open gym</h2><p>No workout is scheduled. The floor is open 09:00–12:00.</p></div></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="screen stage" data-screen="athlete" hidden>
+      <div class="phone">
+        <header class="phone-top">
+          <div class="who"><span class="mark" aria-hidden="true">C</span><span><strong>Northline</strong><small>Fri 4 Dec · 06:30</small></span></div>
+          <span class="avatar" aria-hidden="true">JR</span>
+        </header>
+        <div class="phone-scroll">
+          <div class="floor-kicker"><span>Published v3</span><span>Coach Maya</span></div>
+          <h1>White line</h1>
+          <p class="byline" id="rx-byline">Logging as RX</p>
+          <p class="note">First round is a pace check. Break the overhead squats before the bar slows you down.</p>
+          <fieldset class="segments">
+            <legend class="sr-only">Prescription</legend>
+            <label><input type="radio" name="level" value="RX" checked> RX</label>
+            <label><input type="radio" name="level" value="Scaled"> Scaled</label>
+            <label><input type="radio" name="level" value="Beginner"> Beginner</label>
+          </fieldset>
+          <p class="warmup-line"><strong>Warm-up · 8:00 · not scored.</strong> 2 easy rounds: row, air squat, PVC.</p>
+          <article class="floor-block">
+            <header><p class="kicker">02 · Strength</p><span>Rest 2:00</span></header>
+            <h2>Front squat</h2>
+            <p class="strength-read" data-bind="strength-summary">5 × 3</p>
+            <p class="strength-detail" data-bind="strength-detail">80% · last set RPE 8</p>
+          </article>
+          <article class="floor-block">
+            <header><p class="kicker">03 · For time</p><span data-bind="cap">Cap 20:00</span></header>
+            <h2 data-bind="metcon-rounds">5 rounds</h2>
+            <ol class="floor-moves">
+              <li><b data-bind="run-amount">400</b><span><strong data-bind="run-label">m run</strong><small>Every round</small></span></li>
+              <li><b data-bind="ohs-reps">15</b><span><strong>Overhead squats</strong><small data-bind="ohs-load">43 / 29 kg</small></span></li>
+            </ol>
+          </article>
+        </div>
+        <form class="log-bar" id="log-form">
+          <label>Your time
+            <input name="score" inputmode="text" placeholder="mm:ss" autocomplete="off" aria-describedby="log-error">
+          </label>
+          <button class="button button-accent" type="submit">Save</button>
+          <p class="log-error" id="log-error" hidden></p>
+          <div class="log-success" id="log-success" hidden>
+            <span><strong id="saved-time">14:08</strong><span id="saved-caption">RX · published v3</span></span>
+            <button class="button button-on-dark" type="button" id="clear-score">Edit</button>
+          </div>
+        </form>
+        <nav class="tabbar" aria-label="Athlete">
+          <a class="nav-link" href="#athlete">Today</a>
+          <a class="nav-link" href="#history">History</a>
+        </nav>
+      </div>
+    </section>
+
+    <section class="screen stage" data-screen="history" hidden>
+      <div class="phone">
+        <header class="phone-top">
+          <div class="who"><span class="mark" aria-hidden="true">C</span><span><strong>Joana Reis</strong><small>History and bests</small></span></div>
+          <span class="avatar" aria-hidden="true">JR</span>
+        </header>
+        <div class="phone-scroll">
+          <p class="kicker" style="color:var(--color-dark-muted)">Personal bests</p>
+          <div class="pr-scroller" aria-label="Personal bests">
+            <article class="pr-card"><span>Fran</span><strong>4:12</strong><small>RX · 12 Oct</small></article>
+            <article class="pr-card"><span>Helen</span><strong>8:42</strong><small>RX · 27 Nov</small></article>
+            <article class="pr-card"><span>Front squat</span><strong>102</strong><small>kg · 18 Nov</small></article>
+            <article class="pr-card"><span>2k row</span><strong>7:21</strong><small>21 Nov</small></article>
+          </div>
+          <fieldset class="filters" id="history-filters">
+            <legend class="sr-only">Filter history</legend>
+            <label><input type="radio" name="filter" value="all" checked> All</label>
+            <label><input type="radio" name="filter" value="benchmark"> Benchmarks</label>
+            <label><input type="radio" name="filter" value="strength"> Strength</label>
+          </fieldset>
+          <ul class="history-list" id="history-list">
+            <li><article class="history-row" data-kind="conditioning" id="logged-result" hidden><em>Today · White line</em><strong>For time</strong><b id="logged-score">14:08</b><small id="logged-meta">RX · published v3</small></article></li>
+            <li><article class="history-row" data-kind="benchmark"><em>Fri 27 Nov · Helen</em><strong>3 rounds for time</strong><b>8:42</b><small><span class="pr-flag">PR</span> · RX · 400 m run, 21 kettlebell swings, 12 pull-ups</small></article></li>
+            <li><article class="history-row" data-kind="strength"><em>Thu 26 Nov · Squat cycle</em><strong>Back squat 5×5</strong><b>100</b><small>kg · RX · working sets</small></article></li>
+            <li><article class="history-row" data-kind="conditioning"><em>Wed 25 Nov · Cindy</em><strong>AMRAP 20</strong><b>18+6</b><small>Scaled · pull-up to jumping pull-up</small></article></li>
+            <li><article class="history-row" data-kind="benchmark"><em>Tue 24 Nov · Grace</em><strong>30 clean and jerks</strong><b>3:06</b><small>RX · 60/43 kg</small></article></li>
+            <li><article class="history-row" data-kind="conditioning"><em>Mon 23 Nov · Engine room</em><strong>AMRAP 12</strong><b>8+4</b><small>RX · row, box jump, sit-up</small></article></li>
+            <li><article class="history-row" data-kind="benchmark"><em>Mon 12 Oct · Fran</em><strong>21-15-9</strong><b>4:12</b><small><span class="pr-flag">PR</span> · RX · thruster 43/29 kg, pull-up</small></article></li>
+          </ul>
+        </div>
+        <nav class="tabbar" aria-label="Athlete">
+          <a class="nav-link" href="#athlete">Today</a>
+          <a class="nav-link" href="#history">History</a>
+        </nav>
+      </div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
