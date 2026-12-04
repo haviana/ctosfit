@@ -649,14 +649,14 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
             val first = """${target("REPETITIONS", "21")}$load"""
             return """{"exerciseId":"$id","movementName":"$name","variants":{"RX":[$first]},"variantDetails":{"RX":{"exerciseId":"$id","movementName":"$name","setGroups":[$groups]}}}"""
         }
-        val load43 = """,${target("LOAD", "43", """,\"unit\":\"KILOGRAMS\",\"femaleValue\":\"23\""")}"""
-        val load100 = """,${target("LOAD", "100", """,\"unit\":\"KILOGRAMS\",\"femaleValue\":\"80\""")}"""
+        val load43 = ",${target("LOAD", "43", ",\"unit\":\"KILOGRAMS\",\"femaleValue\":\"23\"")}"
+        val load100 = ",${target("LOAD", "100", ",\"unit\":\"KILOGRAMS\",\"femaleValue\":\"80\"")}"
         val clean = """{"exerciseId":"$powerClean","movementName":"Power Clean","variants":{"RX":[${target("REPETITIONS", "2")}$load100]}}"""
         val blocks = listOf(
             """{"title":"21-15-9","intent":"CONDITIONING","scoreType":"TIME","format":{"kind":"FOR_TIME","repScheme":[21,15,9]},"movements":[${ladder(thruster, "Thruster", load43)},${ladder(pullUp, "Pull-Up") }]}""",
             """{"title":"EMOM","intent":"CONDITIONING","scoreType":"NONE","format":{"kind":"EMOM","intervalSeconds":60,"intervalCount":10},"movements":[${simple(toesToBar, "Toes-to-Bar", "REPETITIONS", "3")},$clean,${simple(doubleUnder, "Double-Under", "REPETITIONS", "50") }]}""",
             """{"title":"Find 1RM Back Squat","intent":"STRENGTH","scoreType":"LOAD","format":{"kind":"FIND_1RM"},"movements":[${simple(backSquat, "Back Squat", "REPETITIONS", "1") }]}""",
-            """{"title":"AMRAP","intent":"CONDITIONING","scoreType":"ROUNDS_AND_REPS","format":{"kind":"AMRAP","durationSeconds":720,"restBetweenRoundsSeconds":60},"movements":[${simple(doubleUnder, "Double-Under", "REPETITIONS", "100")},${simple(barMuscleUp, "Bar Muscle-Up", "REPETITIONS", "10")},${simple(handstandWalk, "Handstand Walk", "DISTANCE", "100", """,\"unit\":\"METERS\""") }]}""",
+            """{"title":"AMRAP","intent":"CONDITIONING","scoreType":"ROUNDS_AND_REPS","format":{"kind":"AMRAP","durationSeconds":720,"restBetweenRoundsSeconds":60},"movements":[${simple(doubleUnder, "Double-Under", "REPETITIONS", "100")},${simple(barMuscleUp, "Bar Muscle-Up", "REPETITIONS", "10")},${simple(handstandWalk, "Handstand Walk", "DISTANCE", "100", ",\"unit\":\"METERS\"")}]}""",
         )
         val draft = mockMvc.perform(post("/api/coaches/workouts")
             .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
