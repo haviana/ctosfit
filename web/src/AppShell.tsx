@@ -19,7 +19,7 @@ export default function AppShell({
   children: ReactNode;
 }) {
   const items = views.filter(item => role === "coach" || !item.coachOnly);
-  return <div className={`app-shell app-shell-${role}`}>
+  return <div className={`app-shell app-shell-${role}`} data-theme={role === "athlete" ? "dark" : "light"}>
     <a className="skip-link" href="#route-content">Skip to workspace</a>
     <aside className="app-shell-sidebar" aria-label="Workspace navigation">
       <a className="wordmark app-shell-brand" href="/" aria-label="Ctosfit home">
