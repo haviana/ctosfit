@@ -1,6 +1,7 @@
 export type NumberFieldKey =
   | "durationSeconds" | "intervalSeconds" | "intervalCount"
-  | "workSeconds" | "restSeconds" | "rounds" | "sets" | "timeCapSeconds";
+  | "workSeconds" | "restSeconds" | "rounds" | "sets" | "timeCapSeconds"
+  | "restBetweenRoundsSeconds";
 
 export type NumberField = {
   key: NumberFieldKey;
@@ -20,7 +21,8 @@ export const workoutFormats = {
   NOTES: { label: "Notes", fields: [] },
   REST: { label: "Rest", fields: [{ key: "durationSeconds", label: "Rest duration (seconds)" }] },
   FOR_TIME: { label: "For Time", fields: [{ ...timeCap, defaultValue: 600 }] },
-  AMRAP: { label: "AMRAP", fields: [{ key: "durationSeconds", label: "Duration (seconds)", defaultValue: 600 }] },
+  FIND_1RM: { label: "Find 1RM", fields: [] },
+  AMRAP: { label: "AMRAP", fields: [{ key: "durationSeconds", label: "Duration (seconds)", defaultValue: 600 }, { key: "restBetweenRoundsSeconds", label: "Rest between rounds (seconds)", optional: true }] },
   EMOM: {
     label: "EMOM",
     fields: [
@@ -39,7 +41,7 @@ export const workoutFormats = {
 } satisfies Record<string, { label: string; fields: NumberField[] }>;
 
 export type WorkoutFormatKind = keyof typeof workoutFormats;
-export type WorkoutFormat = { kind: WorkoutFormatKind } & Partial<Record<NumberFieldKey, number | null>>;
+export type WorkoutFormat = { kind: WorkoutFormatKind; repScheme?: number[] } & Partial<Record<NumberFieldKey, number | null>>;
 export type PartnerMode = "SHARED_WORK" | "SYNCHRONIZED";
 
 export type MovementTarget = { kind: string; value: string; unit?: string | null; exerciseId?: string | null; femaleValue?: string | null };
@@ -131,10 +133,18 @@ export function BlockPrescription({ block }: { block: WorkoutBlock }) {
     const value = block.format?.[field.key];
     return value == null ? [] : [`${field.label}: ${value}`];
   });
+  const repScheme = block.format?.kind === "FOR_TIME" ? block.format.repScheme ?? [] : [];
+  const oneRm = block.format?.kind === "FIND_1RM";
+  const wodLine = oneRm ? "Find 1RM"
+    : repScheme.length ? `${repScheme.join("–")} · For time`
+      : block.format?.kind === "EMOM" ? `Every ${block.format.intervalSeconds ?? "?"}s × ${block.format.intervalCount ?? "?"} intervals · all movements each interval`
+        : block.format?.kind === "AMRAP" ? `AMRAP ${block.format.durationSeconds ? block.format.durationSeconds / 60 : "?"} min${block.format.restBetweenRoundsSeconds ? ` · rest ${block.format.restBetweenRoundsSeconds}s between rounds` : ""}`
+          : null;
 
   return <section className="publication-block">
     <strong>{block.title}</strong>
     <span>{block.intent.replaceAll("_", " ")}</span>
+    {wodLine && <p className="wod-athlete-summary"><strong>{wodLine}</strong></p>}
     {definition && <p><strong>{definition.label}</strong>{details.length > 0 && ` · ${details.join(" · ")}`}</p>}
     {block.partnerMode === "SHARED_WORK" && <p>In pairs · Split the prescribed work</p>}
     {block.partnerMode === "SYNCHRONIZED" && <p>In pairs · Perform the prescribed work in sync</p>}

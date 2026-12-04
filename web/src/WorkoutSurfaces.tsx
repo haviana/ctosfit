@@ -1,6 +1,7 @@
 import { useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
 import { movementReps } from "./board-model";
+import { parseRepScheme } from "./wod-model";
 import ExerciseCreateForm, { type NewExercise } from "./ExerciseCreateForm";
 import {
   type BoardSection, type LibraryMovement, sampleDay, sampleLibrary, newEditorId,
@@ -112,10 +113,14 @@ export function LibrarySurface({ movements = sampleLibrary, onCreateExercise }: 
 export function workoutBlocks(sections: BoardSection[]): WorkoutBlock[] {
   return sections.map(section => {
     if (!section.name.trim()) throw new Error("Name every section.");
-    const format = section.formatDetails === null ? null : formatPayload(section);
+    const format = section.formatDetails === null && section.format !== "FIND_1RM" ? null : formatPayload(section);
+    if (section.format === "FIND_1RM" && (section.movements.length !== 1 || section.scoreType !== "LOAD" || movementReps(section.movements[0]) !== "1")) {
+      throw new Error("Find 1RM needs one movement, a one-rep RX target, and Load scoring.");
+    }
     const movements = section.movements.map(movement => {
       if (section.format === "SETS_AND_REPS") positive(movementReps(movement), `RX reps for ${movement.name}`);
       if (!movement.variants || Object.keys(movement.variants).length === 0) throw new Error(`Configure prescriptions for ${movement.name}.`);
+      if (["FOR_TIME", "EMOM", "AMRAP"].includes(section.format)) validateWodMovement(section, movement, format?.repScheme ?? []);
       return { exerciseId: movement.exerciseId, movementName: movement.name, variants: structuredClone(movement.variants), variantDetails: structuredClone(movement.variantDetails ?? {}) };
     });
     return {
@@ -135,6 +140,7 @@ export function positive(value: string | number, label: string) {
   return number;
 }
 export function formatPayload(section: BoardSection): WorkoutFormat {
+  if (section.format === "FIND_1RM") return { kind: "FIND_1RM" };
   const kind = section.format as keyof typeof workoutFormats;
   if (!workoutFormats[kind]) throw new Error("Choose a supported format.");
   const result: WorkoutFormat = { kind };
@@ -144,11 +150,38 @@ export function formatPayload(section: BoardSection): WorkoutFormat {
     if (value == null || value === "") { if (field.optional) continue; throw new Error(`${field.label} is required.`); }
     result[field.key] = positive(value, field.label);
   }
+  if (kind === "FOR_TIME") {
+    const repScheme = parseRepScheme(section.repSchemeText ?? section.formatDetails?.repScheme?.join("-") ?? "");
+    if (repScheme.length) result.repScheme = repScheme;
+  }
   return result;
+}
+
+function validateWodMovement(section: BoardSection, movement: BoardSection["movements"][number], scheme: number[]) {
+  const targets = movement.variantDetails?.RX?.setGroups.flatMap(group => group.targets) ?? movement.variants?.RX ?? [];
+  if (scheme.length) {
+    const groups = movement.variantDetails?.RX?.setGroups ?? [];
+    if (groups.length !== scheme.length || groups.some((group, index) => group.targets.find(target => target.kind === "REPETITIONS")?.value !== String(scheme[index]))) {
+      throw new Error(`${movement.name} must follow the section's rep ladder.`);
+    }
+  } else if (!targets.some(target => ["REPETITIONS", "DISTANCE", "CALORIES", "DURATION"].includes(target.kind))) {
+    throw new Error(`Enter the work for ${movement.name}.`);
+  }
+  for (const target of targets) {
+    if (target.kind === "LOAD") {
+      const amount = Number(target.value);
+      const female = target.femaleValue == null ? null : Number(target.femaleValue);
+      if (!(amount > 0) || !Number.isFinite(amount) || (female != null && (!(female > 0) || !Number.isFinite(female))) || !["KILOGRAMS", "POUNDS"].includes(target.unit ?? "")) throw new Error(`Enter a valid load for ${movement.name}.`);
+    }
+    if (["REPETITIONS", "CALORIES", "DURATION"].includes(target.kind)) positive(target.value, `${target.kind.toLowerCase()} for ${movement.name}`);
+    if (target.kind === "DISTANCE" && (!(Number(target.value) > 0) || !["METERS", "KILOMETERS"].includes(target.unit ?? ""))) throw new Error(`Enter a valid distance for ${movement.name}.`);
+  }
+  if (section.format === "EMOM" && section.formatDetails?.intervalCount == null) throw new Error("Enter the number of EMOM intervals.");
 }
 export function blocksToSections(blocks: WorkoutBlock[]): BoardSection[] {
   return blocks.map(block => ({
     id: block.id, name: block.title, intent: block.intent, format: block.format?.kind ?? "NOTES", formatDetails: block.format ? structuredClone(block.format) : null,
+    repSchemeText: block.format?.repScheme?.join("-") ?? "",
     reps: sharedRxReps(block),
     instructions: block.instructions, scoreType: block.scoreType, variantFormats: structuredClone(block.variantFormats ?? {}),
     benchmarkId: block.benchmarkId, benchmarkName: block.benchmarkName, partnerMode: block.partnerMode,

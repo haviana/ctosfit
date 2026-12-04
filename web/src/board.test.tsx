@@ -7,7 +7,7 @@ import { blocksToSections, workoutBlocks } from "./WorkoutSurfaces";
 describe("movement library filters", () => {
   it("filters by category and search text", () => {
     expect(filterMovements(sampleLibrary, "row", "").map(item => item.name)).toEqual(["Row"]);
-    expect(filterMovements(sampleLibrary, "", "Gymnastics").map(item => item.name)).toEqual(["Pull-Up"]);
+    expect(filterMovements(sampleLibrary, "", "Gymnastics").map(item => item.name)).toEqual(["Pull-Up", "Toes-to-Bar", "Bar Muscle-Up", "Handstand Walk"]);
     expect(filterMovements(sampleLibrary, "squat", "Cardio")).toEqual([]);
   });
 });

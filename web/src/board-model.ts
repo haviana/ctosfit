@@ -1,4 +1,5 @@
 import type { Movement, WorkoutFormat } from "./workout-prescription";
+import { prepareWodMovement } from "./wod-model";
 export type LibraryMovement = {
   id: string;
   name: string;
@@ -21,6 +22,7 @@ export type BoardSection = {
   timeCapSeconds: string;
   timeSlot: string;
   reps?: string;
+  repSchemeText?: string;
   movements: BoardMovement[];
   intent?: string;
   instructions?: string | null;
@@ -62,6 +64,11 @@ export const sampleLibrary: LibraryMovement[] = [
   { id: "lib-row", name: "Row", category: "Cardio", defaultMeasure: "CALORIES" },
   { id: "lib-burpee", name: "Burpee", category: "Bodyweight", defaultMeasure: "REPS" },
   { id: "lib-swing", name: "Kettlebell Swing", category: "Kettlebell", defaultMeasure: "REPS" },
+  { id: "lib-t2b", name: "Toes-to-Bar", category: "Gymnastics", defaultMeasure: "REPS" },
+  { id: "lib-clean", name: "Power Clean", category: "Barbell", defaultMeasure: "WEIGHT" },
+  { id: "lib-du", name: "Double-Under", category: "Cardio", defaultMeasure: "REPS" },
+  { id: "lib-barmu", name: "Bar Muscle-Up", category: "Gymnastics", defaultMeasure: "REPS" },
+  { id: "lib-hsw", name: "Handstand Walk", category: "Gymnastics", defaultMeasure: "DISTANCE" },
 ];
 
 export const sampleDay: BoardSection[] = [
@@ -190,7 +197,8 @@ function insertMovement(sections: BoardSection[], sectionIndex: number, movement
     if (index !== sectionIndex) return section;
     const movements = section.movements.slice();
     const at = movementIndex < 0 ? movements.length : movementIndex;
-    movements.splice(at, 0, inheritReps && section.format === "SETS_AND_REPS" && section.reps ? setMovementReps(movement, section.reps) : movement);
+    const withReps = inheritReps && section.format === "SETS_AND_REPS" && section.reps ? setMovementReps(movement, section.reps) : movement;
+    movements.splice(at, 0, inheritReps ? prepareWodMovement(section, withReps) : withReps);
     return { ...section, movements };
   });
 }

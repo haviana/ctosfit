@@ -99,15 +99,17 @@ data class WorkoutFormatRequest(
     val rounds: Int? = null,
     val sets: Int? = null,
     val timeCapSeconds: Int? = null,
+    val repScheme: List<Int> = emptyList(),
+    val restBetweenRoundsSeconds: Int? = null,
 ) {
     fun toDomain(): WorkoutFormat = when (kind) {
         "REST" -> WorkoutFormat.Rest(requireNotNull(durationSeconds))
-        "AMRAP" -> WorkoutFormat.Amrap(requireField(durationSeconds, "durationSeconds"))
+        "AMRAP" -> WorkoutFormat.Amrap(requireField(durationSeconds, "durationSeconds"), restBetweenRoundsSeconds)
         "EMOM" -> WorkoutFormat.Emom(
             requireField(intervalSeconds, "intervalSeconds"),
             requireField(intervalCount, "intervalCount"),
         )
-        "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds)
+        "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds, repScheme)
         "TABATA" -> WorkoutFormat.Tabata(
             requireField(workSeconds, "workSeconds"),
             requireField(restSeconds, "restSeconds"),
@@ -122,6 +124,7 @@ data class WorkoutFormatRequest(
         "SETS_AND_REPS" -> WorkoutFormat.SetsAndReps(requireField(sets, "sets"), restSeconds)
         "CHIPPER" -> WorkoutFormat.Chipper(timeCapSeconds)
         "NOTES" -> WorkoutFormat.Notes
+        "FIND_1RM" -> WorkoutFormat.Find1Rm
         else -> throw IllegalArgumentException("Unsupported workout format: $kind")
     }
 
@@ -435,11 +438,11 @@ private fun WorkoutBlock.toResponse() = WorkoutBlockResponse(
 
 internal fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
     is WorkoutFormat.Rest -> WorkoutFormatRequest("REST", durationSeconds = durationSeconds)
-    is WorkoutFormat.Amrap -> WorkoutFormatRequest("AMRAP", durationSeconds = durationSeconds)
+    is WorkoutFormat.Amrap -> WorkoutFormatRequest("AMRAP", durationSeconds = durationSeconds, restBetweenRoundsSeconds = restBetweenRoundsSeconds)
     is WorkoutFormat.Emom -> WorkoutFormatRequest(
         "EMOM", intervalSeconds = intervalSeconds, intervalCount = intervalCount,
     )
-    is WorkoutFormat.ForTime -> WorkoutFormatRequest("FOR_TIME", timeCapSeconds = timeCapSeconds)
+    is WorkoutFormat.ForTime -> WorkoutFormatRequest("FOR_TIME", timeCapSeconds = timeCapSeconds, repScheme = repScheme)
     is WorkoutFormat.Tabata -> WorkoutFormatRequest(
         "TABATA", workSeconds = workSeconds, restSeconds = restSeconds, rounds = rounds,
     )
@@ -450,6 +453,7 @@ internal fun WorkoutFormat.toRequest(): WorkoutFormatRequest = when (this) {
     is WorkoutFormat.SetsAndReps -> WorkoutFormatRequest("SETS_AND_REPS", restSeconds = restSeconds, sets = sets)
     is WorkoutFormat.Chipper -> WorkoutFormatRequest("CHIPPER", timeCapSeconds = timeCapSeconds)
     WorkoutFormat.Notes -> WorkoutFormatRequest("NOTES")
+    WorkoutFormat.Find1Rm -> WorkoutFormatRequest("FIND_1RM")
 }
 
 private fun MovementTarget.toResponse(): MovementTargetResponse = when (this) {

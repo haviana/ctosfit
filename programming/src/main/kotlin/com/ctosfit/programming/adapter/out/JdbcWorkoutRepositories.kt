@@ -443,12 +443,14 @@ private data class WorkoutFormatDocument(
     val rounds: Int? = null,
     val sets: Int? = null,
     val timeCapSeconds: Int? = null,
+    val repScheme: List<Int> = emptyList(),
+    val restBetweenRoundsSeconds: Int? = null,
 ) {
     fun toDomain(): WorkoutFormat = when (kind) {
         "REST" -> WorkoutFormat.Rest(requireNotNull(durationSeconds))
-        "AMRAP" -> WorkoutFormat.Amrap(requireNotNull(durationSeconds))
+        "AMRAP" -> WorkoutFormat.Amrap(requireNotNull(durationSeconds), restBetweenRoundsSeconds)
         "EMOM" -> WorkoutFormat.Emom(requireNotNull(intervalSeconds), requireNotNull(intervalCount))
-        "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds)
+        "FOR_TIME" -> WorkoutFormat.ForTime(timeCapSeconds, repScheme)
         "TABATA" -> WorkoutFormat.Tabata(
             requireNotNull(workSeconds), requireNotNull(restSeconds), requireNotNull(rounds),
         )
@@ -459,17 +461,18 @@ private data class WorkoutFormatDocument(
         "SETS_AND_REPS" -> WorkoutFormat.SetsAndReps(requireNotNull(sets), restSeconds)
         "CHIPPER" -> WorkoutFormat.Chipper(timeCapSeconds)
         "NOTES" -> WorkoutFormat.Notes
+        "FIND_1RM" -> WorkoutFormat.Find1Rm
         else -> throw IllegalStateException("Unsupported persisted workout format")
     }
 
     companion object {
         fun from(format: WorkoutFormat): WorkoutFormatDocument = when (format) {
             is WorkoutFormat.Rest -> WorkoutFormatDocument("REST", durationSeconds = format.durationSeconds)
-            is WorkoutFormat.Amrap -> WorkoutFormatDocument("AMRAP", durationSeconds = format.durationSeconds)
+            is WorkoutFormat.Amrap -> WorkoutFormatDocument("AMRAP", durationSeconds = format.durationSeconds, restBetweenRoundsSeconds = format.restBetweenRoundsSeconds)
             is WorkoutFormat.Emom -> WorkoutFormatDocument(
                 "EMOM", intervalSeconds = format.intervalSeconds, intervalCount = format.intervalCount,
             )
-            is WorkoutFormat.ForTime -> WorkoutFormatDocument("FOR_TIME", timeCapSeconds = format.timeCapSeconds)
+            is WorkoutFormat.ForTime -> WorkoutFormatDocument("FOR_TIME", timeCapSeconds = format.timeCapSeconds, repScheme = format.repScheme)
             is WorkoutFormat.Tabata -> WorkoutFormatDocument(
                 "TABATA", workSeconds = format.workSeconds, restSeconds = format.restSeconds, rounds = format.rounds,
             )
@@ -482,6 +485,7 @@ private data class WorkoutFormatDocument(
             )
             is WorkoutFormat.Chipper -> WorkoutFormatDocument("CHIPPER", timeCapSeconds = format.timeCapSeconds)
             WorkoutFormat.Notes -> WorkoutFormatDocument("NOTES")
+            WorkoutFormat.Find1Rm -> WorkoutFormatDocument("FIND_1RM")
         }
     }
 }

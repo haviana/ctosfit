@@ -508,8 +508,10 @@ components:
       type: object
       required: [kind]
       properties:
-        kind: { type: string, enum: [AMRAP, EMOM, FOR_TIME, TABATA, INTERVALS, ROUNDS_AND_REPS, SETS_AND_REPS, CHIPPER] }
+        kind: { type: string, enum: [NOTES, REST, AMRAP, EMOM, FOR_TIME, FIND_1RM, TABATA, INTERVALS, ROUNDS_AND_REPS, SETS_AND_REPS, CHIPPER] }
         durationSeconds: { type: integer, minimum: 1 }
+        restBetweenRoundsSeconds: { type: [integer, 'null'], minimum: 1, maximum: 86400, description: Rest after each completed AMRAP round. }
+        repScheme: { type: array, maxItems: 100, items: { type: integer, minimum: 1 }, description: Shared ordered rep ladder for a For Time section, such as [21, 15, 9]. }
         intervalSeconds: { type: integer, minimum: 1 }
         intervalCount: { type: integer, minimum: 1 }
         workSeconds: { type: integer, minimum: 1 }
@@ -528,13 +530,34 @@ components:
           additionalProperties:
             type: array
             items: { $ref: '#/components/schemas/MovementTarget' }
+        variantDetails:
+          type: object
+          description: Ordered set groups for each configured variant. For a For Time rep ladder, RX groups follow repScheme in order.
+          additionalProperties:
+            type: object
+            properties:
+              exerciseId: { type: string, format: uuid }
+              movementName: { type: string }
+              notes: { type: [string, 'null'] }
+              setGroups:
+                type: array
+                items:
+                  type: object
+                  required: [id, sets, targets]
+                  properties:
+                    id: { type: string }
+                    sets: { type: integer, minimum: 1 }
+                    targets: { type: array, items: { $ref: '#/components/schemas/MovementTarget' } }
+                    restSeconds: { type: [integer, 'null'], minimum: 1 }
     MovementTarget:
       type: object
       required: [kind, value]
       properties:
-        kind: { type: string, enum: [REPETITIONS, LOAD, DISTANCE, DURATION, CALORIES] }
+        kind: { type: string, enum: [REPETITIONS, LOAD, DISTANCE, DURATION, CALORIES, PERCENTAGE_1RM] }
         value: { type: string }
         unit: { type: [string, 'null'], enum: [KILOGRAMS, POUNDS, METERS, KILOMETERS, CALORIES, 'null'] }
+        femaleValue: { type: [string, 'null'], description: Optional women's fixed load for a LOAD target. }
+        exerciseId: { type: [string, 'null'], format: uuid, description: Referenced exercise for PERCENTAGE_1RM. }
     WorkoutDraft:
       type: object
       required: [id, title, version, blocks]

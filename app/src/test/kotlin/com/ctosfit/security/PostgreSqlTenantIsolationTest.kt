@@ -628,6 +628,67 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
     }
 
     @Test
+    fun `four WOD patterns survive draft reload and publication`() {
+        val thruster = createExercise(COACH_BOTH, BOX_A, "Thruster")
+        val pullUp = createExercise(COACH_BOTH, BOX_A, "Pull-Up")
+        val toesToBar = createExercise(COACH_BOTH, BOX_A, "Toes-to-Bar")
+        val powerClean = createExercise(COACH_BOTH, BOX_A, "Power Clean")
+        val doubleUnder = createExercise(COACH_BOTH, BOX_A, "Double-Under")
+        val backSquat = createExercise(COACH_BOTH, BOX_A, "Back Squat")
+        val barMuscleUp = createExercise(COACH_BOTH, BOX_A, "Bar Muscle-Up")
+        val handstandWalk = createExercise(COACH_BOTH, BOX_A, "Handstand Walk")
+
+        fun target(kind: String, value: String, extra: String = "") =
+            """{"kind":"$kind","value":"$value"$extra}"""
+        fun simple(id: String, name: String, kind: String, value: String, extra: String = "") =
+            """{"exerciseId":"$id","movementName":"$name","variants":{"RX":[${target(kind, value, extra)}]}}"""
+        fun ladder(id: String, name: String, load: String = "") : String {
+            val groups = listOf(21, 15, 9).mapIndexed { index, count ->
+                """{"id":"round-$index","sets":1,"targets":[${target("REPETITIONS", "$count")}$load]}"""
+            }.joinToString(",")
+            val first = """${target("REPETITIONS", "21")}$load"""
+            return """{"exerciseId":"$id","movementName":"$name","variants":{"RX":[$first]},"variantDetails":{"RX":{"exerciseId":"$id","movementName":"$name","setGroups":[$groups]}}}"""
+        }
+        val load43 = """,${target("LOAD", "43", """,\"unit\":\"KILOGRAMS\",\"femaleValue\":\"23\""")}"""
+        val load100 = """,${target("LOAD", "100", """,\"unit\":\"KILOGRAMS\",\"femaleValue\":\"80\""")}"""
+        val clean = """{"exerciseId":"$powerClean","movementName":"Power Clean","variants":{"RX":[${target("REPETITIONS", "2")}$load100]}}"""
+        val blocks = listOf(
+            """{"title":"21-15-9","intent":"CONDITIONING","scoreType":"TIME","format":{"kind":"FOR_TIME","repScheme":[21,15,9]},"movements":[${ladder(thruster, "Thruster", load43)},${ladder(pullUp, "Pull-Up") }]}""",
+            """{"title":"EMOM","intent":"CONDITIONING","scoreType":"NONE","format":{"kind":"EMOM","intervalSeconds":60,"intervalCount":10},"movements":[${simple(toesToBar, "Toes-to-Bar", "REPETITIONS", "3")},$clean,${simple(doubleUnder, "Double-Under", "REPETITIONS", "50") }]}""",
+            """{"title":"Find 1RM Back Squat","intent":"STRENGTH","scoreType":"LOAD","format":{"kind":"FIND_1RM"},"movements":[${simple(backSquat, "Back Squat", "REPETITIONS", "1") }]}""",
+            """{"title":"AMRAP","intent":"CONDITIONING","scoreType":"ROUNDS_AND_REPS","format":{"kind":"AMRAP","durationSeconds":720,"restBetweenRoundsSeconds":60},"movements":[${simple(doubleUnder, "Double-Under", "REPETITIONS", "100")},${simple(barMuscleUp, "Bar Muscle-Up", "REPETITIONS", "10")},${simple(handstandWalk, "Handstand Walk", "DISTANCE", "100", """,\"unit\":\"METERS\""") }]}""",
+        )
+        val draft = mockMvc.perform(post("/api/coaches/workouts")
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""{"title":"Four WOD patterns","blocks":[${blocks.joinToString(",") }]}"""))
+            .andExpect(status().isCreated).andReturn().response.contentAsString
+        val draftId = extractId(draft)
+        fun assertPatterns(path: String, published: Boolean = false) {
+            val request = get(path).with(if (published) athlete(ATHLETE_BOTH) else coach(COACH_BOTH))
+                .header(BOX_HEADER, BOX_A.toString())
+            mockMvc.perform(request).andExpect(status().isOk)
+                .andExpect(jsonPath("$.blocks[0].format.repScheme[0]").value(21))
+                .andExpect(jsonPath("$.blocks[0].format.repScheme[2]").value(9))
+                .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.RX.setGroups[1].targets[0].value").value("15"))
+                .andExpect(jsonPath("$.blocks[0].movements[0].variantDetails.RX.setGroups[0].targets[1].femaleValue").value("23"))
+                .andExpect(jsonPath("$.blocks[1].format.intervalCount").value(10))
+                .andExpect(jsonPath("$.blocks[1].movements[1].variants.RX[1].femaleValue").value("80"))
+                .andExpect(jsonPath("$.blocks[2].scoreType").value("LOAD"))
+                .andExpect(jsonPath("$.blocks[2].format.kind").value("FIND_1RM"))
+                .andExpect(jsonPath("$.blocks[2].movements[0].variants.RX[0].value").value("1"))
+                .andExpect(jsonPath("$.blocks[3].format.restBetweenRoundsSeconds").value(60))
+                .andExpect(jsonPath("$.blocks[3].movements[2].variants.RX[0].unit").value("METERS"))
+        }
+        assertPatterns("/api/coaches/workouts/$draftId")
+        val publication = mockMvc.perform(post("/api/coaches/workouts/{id}/publish", draftId)
+            .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_A.toString())
+            .contentType(MediaType.APPLICATION_JSON).content("""{"scheduledFor":"2026-11-24"}"""))
+            .andExpect(status().isOk).andReturn().response.contentAsString
+        assertPatterns("/api/athletes/publications/${extractId(publication)}", published = true)
+    }
+
+    @Test
     fun `full editor writes reject foreign nested exercise references and unauthorized draft access`() {
         val local = createExercise(COACH_BOTH, BOX_A, "Local squat")
         val foreign = createExercise(COACH_BOTH, BOX_B, "Foreign squat")

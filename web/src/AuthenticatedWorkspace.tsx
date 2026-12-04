@@ -7,11 +7,11 @@ import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks, blocksToSe
 import type { NewExercise } from "./ExerciseCreateForm";
 import type { BoardSection } from "./board-model";
 import {
-  BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock,
+  BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock, type WorkoutFormat,
 } from "./workout-prescription";
 
 type Exercise = { id: string; name: string; category: string; equipment: string[]; defaultMeasure?: string | null };
-type DayLayout = { id: string; name: string; sections: { name: string; format: { kind: string } | null; timeCapSeconds: number | null; timeSlot: string | null }[] };
+type DayLayout = { id: string; name: string; sections: { name: string; format: WorkoutFormat | null; timeCapSeconds: number | null; timeSlot: string | null }[] };
 type BoxAthlete = { userId: string; email: string | null; displayName: string | null; role: string };
 type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[]; visibility?: "BOX" | "PRIVATE"; assignedAthleteIds?: string[] };
 type Publication = { id: string; title: string; workoutId: string; version: number; scheduledFor: string; publishedAt: string; blocks: WorkoutBlock[]; visibility?: string };
@@ -32,6 +32,10 @@ function layoutToTemplate(layout: DayLayout): { id: string; name: string; sectio
       id: `${layout.id}-${index}`,
       name: section.name,
       format: section.format?.kind ?? "NOTES",
+      formatDetails: section.format,
+      intent: section.format?.kind === "FIND_1RM" ? "STRENGTH" : undefined,
+      scoreType: section.format?.kind === "FIND_1RM" ? "LOAD" : undefined,
+      repSchemeText: section.format?.repScheme?.join("-") ?? "",
       timeCapSeconds: section.timeCapSeconds ? String(section.timeCapSeconds) : "",
       timeSlot: section.timeSlot ?? "",
       movements: [],
