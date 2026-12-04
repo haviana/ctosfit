@@ -23,7 +23,9 @@ Business code depends on `AuthenticationProvider`, `TokenIssuer`, `TokenVerifier
 
 `V5__users_and_account_invites.sql` creates `users` and `invites`. Passwords are stored with Spring Security's delegating encoder (BCrypt). The API refuses to start in local mode when `CTOSFIT_AUTH_JWT_SECRET` is missing or shorter than 32 bytes. Tokens use issuer `ctosfit-local`, audience `ctosfit-api`, a `roles` string array, and a 15-minute lifetime (`CTOSFIT_AUTH_TOKEN_TTL_SECONDS`).
 
-There is no open registration. When both `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL` and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD` are set and `users` is empty, startup creates one `BOX_OWNER`. Leave either value blank and startup skips that step. The password must be at least 12 characters. If two processes bootstrap at the same time, the unique email keeps a single owner and the second process continues.
+There is no open registration. When both `CTOSFIT_BOOTSTRAP_ADMIN_EMAIL` and `CTOSFIT_BOOTSTRAP_ADMIN_PASSWORD` are set and `users` is empty, startup creates one `BOX_OWNER`. Leave both values blank to skip that step; supplying only one is an error. The password must be at least 12 characters. If two processes bootstrap at the same time, the unique email keeps a single owner and the second process continues.
+
+`V7__bootstrap_box_owner` is a Flyway Java migration. When the bootstrap credentials are present during migration in local auth mode, it hashes the password and creates the first `BOX_OWNER` if `users` is empty. With no credentials, V7 records a no-op; the startup bootstrap above can still create the first account when credentials are supplied later. Neither path grants access to an existing box. The owner may create a box, which grants its owner membership.
 
 `CTOSFIT_OIDC_ENABLED` turns on the server-side OAuth redirect client. Leave it false for this browser app. It is separate from `CTOSFIT_AUTH_MODE`: local mode still checks HS256 tokens issued by this API.
 
