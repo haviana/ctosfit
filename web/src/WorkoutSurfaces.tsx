@@ -2,6 +2,7 @@ import { useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
 import { movementReps } from "./board-model";
 import { parseRepScheme } from "./wod-model";
+import { readDemoBoard, saveDemoBoard } from "./demo-board";
 import ExerciseCreateForm, { type NewExercise } from "./ExerciseCreateForm";
 import {
   type BoardSection, type LibraryMovement, sampleDay, sampleLibrary, newEditorId,
@@ -37,10 +38,10 @@ export function ProgramSurface({
   onSaveLayout?: (name: string, sections: BoardSection[]) => Promise<void>;
   onCreateExercise?: (input: NewExercise) => Promise<void>;
 }) {
-  const [sections, setSections] = useState(initialSections);
-  const [title, setTitle] = useState(initialTitle);
-  const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(initialVisibility);
-  const [assigned, setAssigned] = useState<string[]>(initialAthleteIds);
+  const [sections, setSections] = useState(() => onSave ? initialSections : readDemoBoard()?.sections ?? initialSections);
+  const [title, setTitle] = useState(() => onSave ? initialTitle : readDemoBoard()?.title ?? initialTitle);
+  const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(() => onSave ? initialVisibility : readDemoBoard()?.visibility ?? initialVisibility);
+  const [assigned, setAssigned] = useState<string[]>(() => onSave ? initialAthleteIds : readDemoBoard()?.athleteIds ?? initialAthleteIds);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -49,8 +50,8 @@ export function ProgramSurface({
     setNotice("");
     try {
       if (onSave) await onSave({ title, sections, visibility, athleteIds: assigned });
-      else setNotice("Sign in from Account to save this workout to your box.");
-      if (onSave) setNotice("Workout saved.");
+      else saveDemoBoard({ title, sections, visibility, athleteIds: assigned });
+      setNotice(onSave ? "Workout saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The workout could not be saved.");
     } finally {
@@ -58,7 +59,7 @@ export function ProgramSurface({
     }
   }
 
-  return <><label>Copy named benchmark<select defaultValue="" onChange={event => { const source = benchmarks.find(item => item.id === event.target.value); if (source) setSections(items => [...items, ...copyBenchmark(source)]); event.target.value = ""; }}><option value="">Choose a saved workout</option>{benchmarks.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><BoardEditor
+  return <>{!onSave && <p className="board-notice">Demo board: Save keeps your changes in this browser and shows them on Today. To create a box workout, sign in from Account and use its separate editor.</p>}<label>Copy named benchmark<select defaultValue="" onChange={event => { const source = benchmarks.find(item => item.id === event.target.value); if (source) setSections(items => [...items, ...copyBenchmark(source)]); event.target.value = ""; }}><option value="">Choose a saved workout</option>{benchmarks.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><BoardEditor
     library={library}
     sections={sections}
     onChange={setSections}
@@ -79,6 +80,7 @@ export function ProgramSurface({
       else setNotice("Sign in from Account to save a day layout.");
     }}
     onSave={() => void save()}
+    saveLabel={onSave ? "Save workout" : "Save demo board"}
     saving={saving}
     notice={notice}
     onCreateExercise={onCreateExercise}

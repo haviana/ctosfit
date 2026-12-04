@@ -36,7 +36,7 @@ In the coach workspace, add movements in **Library** or from the programming lib
 
 The editor's visual direction is recorded in the [Training Ledger canvas study](../docs/design/training-ledger.png) and its [design philosophy](../docs/design/training-ledger.md).
 
-The demo at **Explore the demo** remains isolated from the API and uses sample Northline data only.
+The landing page walkthrough at **Explore the demo** remains isolated from the API and uses sample Northline data only. The signed-out `/coach` board can save a browser-local demo workout and show it on **Today**; it does not save to a box. Sign in from **Account** to create a separate authenticated workout draft in the box editor. Demo movements are fictional and are not imported into a box.
 
 ## Structured workout editor (WOD-20)
 

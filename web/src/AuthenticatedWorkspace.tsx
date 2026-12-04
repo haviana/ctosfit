@@ -6,6 +6,7 @@ import InviteManager from "./InviteManager";
 import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks, blocksToSections, formatPayload, positive } from "./WorkoutSurfaces";
 import type { NewExercise } from "./ExerciseCreateForm";
 import type { BoardSection } from "./board-model";
+import { readDemoBoard } from "./demo-board";
 import {
   BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock, type WorkoutFormat,
 } from "./workout-prescription";
@@ -130,7 +131,10 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     }
   }
 
-  if (!session && view === "today") return <TodaySurface title="Monday" />;
+  if (!session && view === "today") {
+    const demo = readDemoBoard();
+    return <TodaySurface title={demo?.title ?? "Monday"} sections={demo?.sections} visibility={demo?.visibility} />;
+  }
   if (!session && view === "library") return <LibrarySurface />;
   if (!session && view === "program") return <ProgramSurface />;
 

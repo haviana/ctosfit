@@ -27,6 +27,7 @@ type BoardEditorProps = {
   onApplyTemplate?: (templateId: string) => void;
   onSaveLayout?: (name: string) => void;
   onSave?: () => void;
+  saveLabel?: string;
   saving?: boolean;
   notice?: string;
   onCreateExercise?: (input: NewExercise) => Promise<void>;
@@ -107,7 +108,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         <div className="board-save-row">
           <label>Save layout as<input value={layoutName} onChange={event => setLayoutName(event.target.value)} maxLength={80} placeholder="Standard" /></label>
           <button type="button" className="button button-outline" onClick={() => { if (layoutName.trim()) props.onSaveLayout?.(layoutName.trim()); }}>Save layout</button>
-          <button type="button" className="button button-dark" onClick={props.onSave} disabled={props.saving}>Save workout</button>
+          <button type="button" className="button button-dark" onClick={props.onSave} disabled={props.saving}>{props.saveLabel ?? "Save workout"}</button>
         </div>
         {props.notice && <p className="board-notice" role="status">{props.notice}</p>}
       </section>
