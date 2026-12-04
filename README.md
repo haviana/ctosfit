@@ -11,20 +11,22 @@ The first release is deliberately not a complete gym-management system. Billing,
 - [Product vision and scope](docs/product/vision-and-scope.md)
 - [MVP requirements](docs/product/mvp-requirements.md)
 - [Product roadmap](docs/product/roadmap.md)
+- [System architecture (as implemented)](docs/architecture/system.md)
+- [Architecture review](docs/architecture-review.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Initial domain model](docs/architecture/domain-model.md)
 - [Discovery and pilot plan](docs/operations/discovery-and-pilot.md)
 - [CrossFit market inspection](docs/operations/market-inspection.md)
 - [Render development deployment](docs/operations/render-dev.md)
-- [REST API contract](docs/api/openapi.yaml)
+- [Hand-written OpenAPI sketch](docs/api/openapi.yaml)
 
 ## Initial technical direction
 
 - Backend: Kotlin + Spring Boot + Gradle Kotlin DSL
-- Frontend: React + TypeScript + Tailwind CSS + shadcn/ui
+- Frontend: React + TypeScript + Vite. The live stylesheet is `web/src/styles.css`. A static visual example that does not call the API is in `design/redesign-prototype/`.
 - Database: PostgreSQL
-- API: REST + OpenAPI
-- Authentication: OIDC/OAuth2 with Spring Security
+- API: REST. The running OpenAPI document is generated when `CTOSFIT_OPENAPI_ENABLED=true`. `docs/api/openapi.yaml` is a hand-written sketch.
+- Authentication: local accounts by default, or OIDC when `CTOSFIT_AUTH_MODE=oidc`. See [authentication](docs/architecture/authentication.md).
 - Delivery: Docker-based local development and GitHub Actions
 
 ## Backend foundation
@@ -86,7 +88,7 @@ Configure the authenticated OIDC workspace using the [web app setup guide](web/R
 
 Dependencies point inward: inbound adapters call inbound ports; application services orchestrate domain behavior and outbound ports; outbound adapters implement those ports. Domain and application code must not depend on Spring, HTTP, databases or vendor SDKs.
 
-Read [CLAUDE.md](CLAUDE.md) before making backend changes. See [Hexagonal Architecture](docs/architecture/hexagonal-architecture.md), [module boundaries](docs/architecture/module-boundaries.md), [development guide](docs/architecture/development-guide.md), [local development](docs/development/local-development.md), [dependency management](docs/development/dependency-management.md), and [ADRs](docs/decisions/).
+Read [CLAUDE.md](CLAUDE.md) before making backend changes. See [system architecture](docs/architecture/system.md), [Hexagonal Architecture](docs/architecture/hexagonal-architecture.md), [module boundaries](docs/architecture/module-boundaries.md), [development guide](docs/architecture/development-guide.md), [local development](docs/development/local-development.md), [dependency management](docs/development/dependency-management.md), and [ADRs](docs/decisions/).
 
 ## Engineering principles
 
@@ -109,4 +111,4 @@ This repository consumes a curated, Ctosfit-adapted snapshot of the agents, skil
 
 ## Current status
 
-The app now has box onboarding and owner-managed memberships, JWT-authenticated tenant-scoped REST and PostgreSQL persistence for exercises, workout drafts/publications and typed results, and a responsive authenticated browser workspace. The public landing page and sample-data demo remain isolated from live tenant data. Cross-tenant denial is verified against PostgreSQL, as described in [tenant isolation](docs/architecture/tenant-isolation.md). Memberships currently require an existing identity-provider user ID; invitation delivery and a demonstrated backup restore remain before full MVP acceptance.
+The app now has box onboarding and owner-managed memberships, local or OIDC bearer authentication, tenant-scoped REST and PostgreSQL persistence for exercises, workout drafts/publications and typed results, and a responsive authenticated browser workspace. The public landing page and sample-data demo remain isolated from live tenant data. Cross-tenant denial is verified against PostgreSQL, as described in [tenant isolation](docs/architecture/tenant-isolation.md). Accepting an account invite creates a user and does not create a box membership. Email delivery of invites and a demonstrated backup restore remain before full MVP acceptance.

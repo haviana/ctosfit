@@ -1,6 +1,6 @@
 # Domain Model — Initial Proposal
 
-This is a starting model to validate with coaches and athletes, not a final database schema.
+This is a starting model to validate with coaches and athletes, not a final database schema. The concepts that shipped, and the places this proposal no longer matches the code, are in [system architecture](system.md). Personal bests are computed in the results module. There is no composite score type.
 
 ## Core concepts
 - **Tenant/Box:** customer organization; tenant-owned data is isolated by tenant_id.
