@@ -7,6 +7,8 @@ import com.ctosfit.programming.application.service.DayLayoutNotFoundException
 import com.ctosfit.programming.domain.DayLayoutId
 import com.ctosfit.programming.domain.DayLayoutSection
 import com.ctosfit.programming.domain.DayLayoutTemplate
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -65,18 +67,22 @@ data class BoxMemberResponse(
 
 @RestController
 @RequestMapping("/api/coaches/day-layouts")
+@Tag(name = "Day layouts", description = "Reusable day templates for the selected box.")
 class DayLayoutController(
     private val manageDayLayouts: ManageDayLayouts,
 ) {
+    @Operation(summary = "List day layouts")
     @GetMapping
     fun list(): List<DayLayoutResponse> = manageDayLayouts.list().map(DayLayoutResponse::from)
 
+    @Operation(summary = "Create a day layout")
     @PostMapping
     fun create(@RequestBody request: SaveDayLayoutRequest): ResponseEntity<DayLayoutResponse> =
         ResponseEntity.status(HttpStatus.CREATED).body(
             DayLayoutResponse.from(manageDayLayouts.create(request.name, request.sections.map { it.toDomain() })),
         )
 
+    @Operation(summary = "Update a day layout")
     @PutMapping("/{layoutId}")
     fun update(
         @PathVariable layoutId: String,
@@ -85,6 +91,7 @@ class DayLayoutController(
         manageDayLayouts.update(DayLayoutId(layoutId), request.name, request.sections.map { it.toDomain() }),
     )
 
+    @Operation(summary = "Delete a day layout")
     @DeleteMapping("/{layoutId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(@PathVariable layoutId: String) {
@@ -94,10 +101,12 @@ class DayLayoutController(
 
 @RestController
 @RequestMapping("/api/coaches/members")
+@Tag(name = "Box members", description = "Athletes in the selected box.")
 class BoxMemberController(
     private val boxRoster: BoxRoster,
     private val currentCoachContextProvider: CurrentCoachContextProvider,
 ) {
+    @Operation(summary = "List athletes in the selected box")
     @GetMapping
     fun members(): List<BoxMemberResponse> =
         boxRoster.members(currentCoachContextProvider.currentCoachContext().boxId)

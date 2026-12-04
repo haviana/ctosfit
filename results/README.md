@@ -18,7 +18,8 @@ box and athlete IDs and return newest submissions first.
 
 The HTTP adapter exposes `POST /api/athletes/results`, `GET /api/athletes/results`,
 `GET /api/athletes/personal-bests`, and `GET /api/coaches/results` for a box-scoped
-coach view. Personal bests are grouped by metric, prescription and score semantics;
+coach view. Those operations carry OpenAPI tags and summaries. The app module serves the generated document.
+Personal bests are grouped by metric, prescription and score semantics;
 only completed time attempts are candidates.
 Submission bodies contain a publication ID, metric ID, prescription ID and a structured
 score object. They do not contain box or athlete IDs; the application resolves those

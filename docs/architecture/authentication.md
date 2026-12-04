@@ -7,6 +7,8 @@ Ctosfit signs users in through one provider at a time. `CTOSFIT_AUTH_MODE` selec
 
 The web app uses the same choice at build time through `VITE_AUTH_MODE`. `local` shows the email and password form. `oidc` keeps the Authorization Code + PKCE client in `web/src/oidc.ts`.
 
+When API docs are enabled, the generated OpenAPI document describes this as an HTTP bearer JWT scheme named `bearerAuth`. Password login and invite preview are marked as unauthenticated. The document does not include the signing secret.
+
 Business code depends on `AuthenticationProvider`, `TokenIssuer`, `TokenVerifier`, and `CurrentUser`. Those types expose the user id and roles. They do not expose JWT or OIDC types.
 
 ## Add a provider

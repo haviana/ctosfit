@@ -8,6 +8,8 @@ import com.ctosfit.exercise.domain.Exercise
 import com.ctosfit.exercise.domain.ExerciseCategory
 import com.ctosfit.exercise.domain.ExerciseId
 import com.ctosfit.exercise.domain.ExerciseName
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import java.time.Instant
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
@@ -69,14 +71,17 @@ data class ExerciseResponse(
 
 @RestController
 @RequestMapping("/api/coaches/exercises")
+@Tag(name = "Exercises", description = "Coach catalog for the selected box.")
 class ExerciseController(
     private val manageExercises: ManageExercises,
 ) {
+    @Operation(summary = "Create an exercise")
     @PostMapping
     fun create(@RequestBody request: SaveExerciseRequest): ResponseEntity<ExerciseResponse> =
         ResponseEntity.status(HttpStatus.CREATED)
             .body(ExerciseResponse.from(manageExercises.create(request.toCommand())))
 
+    @Operation(summary = "Search exercises in the selected box")
     @GetMapping
     fun search(
         @RequestParam(defaultValue = "") query: String,
@@ -85,6 +90,7 @@ class ExerciseController(
     ): List<ExerciseResponse> =
         manageExercises.search(query, includeArchived, category).map(ExerciseResponse::from)
 
+    @Operation(summary = "Update an exercise")
     @PutMapping("/{exerciseId}")
     fun update(
         @PathVariable exerciseId: String,
@@ -92,6 +98,7 @@ class ExerciseController(
     ): ExerciseResponse =
         ExerciseResponse.from(manageExercises.update(ExerciseId(exerciseId), request.toCommand()))
 
+    @Operation(summary = "Archive an exercise")
     @PostMapping("/{exerciseId}/archive")
     fun archive(@PathVariable exerciseId: String): ExerciseResponse =
         ExerciseResponse.from(manageExercises.archive(ExerciseId(exerciseId), Instant.now()))
@@ -99,9 +106,11 @@ class ExerciseController(
 
 @RestController
 @RequestMapping("/api/athletes/exercises")
+@Tag(name = "Athlete exercises", description = "Read-only exercise search for the selected box.")
 class AthleteExerciseController(
     @Qualifier("athleteExerciseSearch") private val manageExercises: ManageExercises,
 ) {
+    @Operation(summary = "Search exercises available to the athlete")
     @GetMapping
     fun search(
         @RequestParam(defaultValue = "") query: String,

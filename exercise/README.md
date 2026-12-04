@@ -14,6 +14,7 @@ lookups and search by that trusted tenant ID.
 Hexagonal layout: `domain/`, `application/port/in/`, `application/port/out/`, `application/service/`, `adapter/in/`, `adapter/out/`.
 
 The HTTP adapter exposes coach exercise create, search, update and archive operations.
+Those operations carry OpenAPI tags and summaries. The app module serves the generated document.
 Search accepts an optional category. Athletes have a read-only search at
 `GET /api/athletes/exercises`.
 The JDBC adapter stores exercises and equipment separately, with the verified box ID

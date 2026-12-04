@@ -1,6 +1,9 @@
 [versions]
 kotlin = "2.4.21"
 spring-boot = "4.2.0"
+# springdoc-openapi 3.2.x is built on Spring Boot 4.2. swagger-annotations 3.0 matches that line.
+springdoc-openapi = "3.2.1"
+swagger-annotations = "3.0.0"
 testcontainers = "1.21.3"
 
 [plugins]
@@ -24,6 +27,8 @@ spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-
 spring-boot-starter-security-test = { module = "org.springframework.boot:spring-boot-starter-security-test" }
 spring-boot-starter-oauth2-client = { module = "org.springframework.boot:spring-boot-starter-oauth2-client" }
 spring-boot-starter-oauth2-resource-server = { module = "org.springframework.boot:spring-boot-starter-oauth2-resource-server" }
+springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc-openapi" }
+swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swagger-annotations" }
 jackson-module-kotlin = { module = "com.fasterxml.jackson.module:jackson-module-kotlin" }
 jackson3-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 flyway-core = { module = "org.flywaydb:flyway-core" }

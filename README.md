@@ -59,6 +59,11 @@ docker compose up -d postgres
 
 Health endpoint: http://localhost:8080/actuator/health
 
+Swagger UI and the generated OpenAPI document are served with the `local` profile, or when `CTOSFIT_OPENAPI_ENABLED=true`. They stay off otherwise, including production.
+
+- Swagger UI: http://localhost:8080/swagger-ui.html
+- OpenAPI document: http://localhost:8080/v3/api-docs
+
 Build: `./gradlew build` · Jar: `./gradlew :app:bootJar`
 
 ### Web preview

@@ -5,6 +5,8 @@ import com.ctosfit.identity.application.service.MembershipNotFoundException
 import com.ctosfit.identity.domain.Membership
 import com.ctosfit.identity.domain.Role
 import com.ctosfit.identity.domain.UserId
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -47,15 +49,19 @@ data class MembershipResponse(
 
 @RestController
 @RequestMapping("/api/box-owner/memberships")
+@Tag(name = "Memberships", description = "Owner management of memberships in the selected box.")
 class BoxMembershipController(private val memberships: ManageBoxMemberships) {
+    @Operation(summary = "List memberships in the selected box")
     @GetMapping
     fun list(): List<MembershipResponse> = memberships.list().map(MembershipResponse::from)
 
+    @Operation(summary = "Add or reactivate a membership")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun addOrReactivate(@Valid @RequestBody request: MembershipRequest): MembershipResponse =
         MembershipResponse.from(memberships.addOrReactivate(UserId(request.userId.trim()), request.role))
 
+    @Operation(summary = "Change a member's role")
     @PatchMapping("/{userId}")
     fun changeRole(
         @PathVariable userId: String,
@@ -63,6 +69,7 @@ class BoxMembershipController(private val memberships: ManageBoxMemberships) {
     ): MembershipResponse =
         MembershipResponse.from(memberships.changeRole(UserId(userId), request.role))
 
+    @Operation(summary = "Deactivate a membership")
     @DeleteMapping("/{userId}")
     fun deactivate(@PathVariable userId: String): MembershipResponse =
         MembershipResponse.from(memberships.deactivate(UserId(userId)))

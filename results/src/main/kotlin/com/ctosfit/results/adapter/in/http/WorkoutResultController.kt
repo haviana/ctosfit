@@ -25,6 +25,8 @@ import com.ctosfit.results.domain.WorkoutResult
 import com.ctosfit.results.domain.WorkoutScore
 import java.math.BigDecimal
 import java.time.Duration
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import java.time.Instant
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -173,24 +175,29 @@ data class WorkoutResultResponse(
 
 @RestController
 @RequestMapping("/api/athletes/results")
+@Tag(name = "Athlete results", description = "Typed results for the authenticated athlete in the selected box.")
 class WorkoutResultController(
     private val submitWorkoutResult: SubmitWorkoutResult,
     private val getMyWorkoutResults: GetMyWorkoutResults,
 ) {
+    @Operation(summary = "Submit a typed workout result")
     @PostMapping
     fun submit(@RequestBody request: SubmitWorkoutResultRequest): ResponseEntity<WorkoutResultResponse> =
         ResponseEntity.status(HttpStatus.CREATED)
             .body(WorkoutResultResponse.from(submitWorkoutResult.submit(request.toCommand())))
 
+    @Operation(summary = "List the athlete's results")
     @GetMapping
     fun history(): List<WorkoutResultResponse> = getMyWorkoutResults.get().map(WorkoutResultResponse::from)
 }
 
 @RestController
 @RequestMapping("/api/coaches/results")
+@Tag(name = "Box results", description = "Coach view of results in the selected box.")
 class BoxWorkoutResultController(
     private val getBoxWorkoutResults: GetBoxWorkoutResults,
 ) {
+    @Operation(summary = "List results in the selected box")
     @GetMapping
     fun boxResults(): List<WorkoutResultResponse> = getBoxWorkoutResults.get().map(WorkoutResultResponse::from)
 }
@@ -205,9 +212,11 @@ data class PersonalBestResponse(
 
 @RestController
 @RequestMapping("/api/athletes/personal-bests")
+@Tag(name = "Personal bests", description = "Personal bests for the authenticated athlete in the selected box.")
 class PersonalBestController(
     private val getMyPersonalBests: GetMyPersonalBests,
 ) {
+    @Operation(summary = "List the athlete's personal bests")
     @GetMapping
     fun personalBests(): List<PersonalBestResponse> = getMyPersonalBests.get().map {
         PersonalBestResponse(
