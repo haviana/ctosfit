@@ -42,7 +42,7 @@
 }
 
 /* Workspace design tokens from the Ctosfit redesign prototype. */
-:is(.app-shell, .sign-in-screen) {
+:is(.app-shell, .sign-in-screen, .public-header, .public-page, .public-footer) {
   --color-accent: #dff23a;
   --color-accent-strong: #c6dc22;
   --color-accent-ink: #14180c;
@@ -92,7 +92,7 @@
 }
 
 
-:is(.app-shell, .sign-in-screen) {
+:is(.app-shell, .sign-in-screen, .public-header, .public-page, .public-footer) {
   color-scheme: light;
   --theme-navigation: var(--color-dark-2);
   --theme-navigation-text: var(--color-dark-text);
