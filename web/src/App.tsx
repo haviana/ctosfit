@@ -3,6 +3,7 @@ import AppShell, { type ShellView } from "./AppShell";
 import AuthenticatedWorkspace from "./AuthenticatedWorkspace";
 import InviteAccept from "./InviteAccept";
 import SignInScreen from "./SignInScreen";
+import PublicLanding, { PublicFooter, PublicHeader } from "./PublicLanding";
 import { isSignInCallback, readOidcConfig, readSignInReturnPath } from "./oidc";
 import { resolveAppRoute, resolveRouteForRender } from "./routes";
 
@@ -18,166 +19,6 @@ const roleLabels: Record<DemoRole, string> = {
 
 function Arrow({ diagonal = false }: { diagonal?: boolean }) {
   return <span aria-hidden="true">{diagonal ? "↗" : "→"}</span>;
-}
-
-function Header({ onDemo }: { onDemo: () => void }) {
-  return (
-    <header className="site-header">
-      <a className="wordmark" href="#top" aria-label="Ctosfit home">
-        <span className="brand-mark" aria-hidden="true">C</span>
-        <span>ctosfit</span>
-      </a>
-      <nav className="main-nav" aria-label="Main navigation">
-        <a href="#how-it-works">How it works</a>
-        <a href="#for-boxes">For your box</a>
-        <a href="/sign-in">Sign in</a>
-      </nav>
-      <button className="button button-dark header-cta" onClick={onDemo}>
-        Explore the demo <Arrow diagonal />
-      </button>
-    </header>
-  );
-}
-
-function SessionPreview() {
-  return (
-    <div className="preview-shell" aria-label="Preview of a workout plan">
-      <div className="preview-windowbar">
-        <span className="window-dot" />
-        <span className="window-dot" />
-        <span className="window-dot" />
-        <span className="window-label">COACH DESK / TODAY</span>
-      </div>
-      <div className="preview-content">
-        <div className="preview-topline">
-          <span>MONDAY, 24 NOVEMBER</span>
-          <span className="live-pill"><i /> Published</span>
-        </div>
-        <h2>Engine room</h2>
-        <p className="preview-subtitle">A steady push, then a fast finish.</p>
-        <div className="preview-block">
-          <span className="block-index">01</span>
-          <div><strong>Strength</strong><p>Back squat · 5 × 5</p></div>
-          <span className="block-time">18 min</span>
-        </div>
-        <div className="preview-block preview-block-active">
-          <span className="block-index">02</span>
-          <div><strong>Conditioning</strong><p>AMRAP · 12 minutes</p></div>
-          <span className="block-time">12 min</span>
-        </div>
-        <div className="preview-movements">
-          <span>10 cal row</span><b>·</b><span>12 box jumps</span><b>·</b><span>14 sit-ups</span>
-        </div>
-        <div className="preview-footer">
-          <div className="avatar-stack" aria-hidden="true"><i>J</i><i>M</i><i>A</i><i>+</i></div>
-          <span>24 athletes ready</span>
-          <span className="spark-bars" aria-label="Strong attendance trend"><i /><i /><i /><i /><i /><i /><i /></span>
-        </div>
-      </div>
-      <div className="floating-note">
-        <span className="note-icon">✓</span>
-        <span><strong>One clear plan</strong><small>Every athlete sees the same version</small></span>
-      </div>
-    </div>
-  );
-}
-
-function Landing({ onDemo }: { onDemo: () => void }) {
-  return (
-    <>
-      <section className="hero-section" id="top">
-        <div className="hero-copy">
-          <p className="eyebrow"><span className="eyebrow-line" /> WORKOUTS, IN SYNC</p>
-          <h1>Make great<br />training <em>feel simple.</em></h1>
-          <p className="hero-description">
-            One home for the work your coaches program and the progress your athletes make.
-            Built for the rhythm of a CrossFit box.
-          </p>
-          <div className="hero-actions">
-            <button className="button button-lime" onClick={onDemo}>Explore the demo <Arrow diagonal /></button>
-            <a className="text-link" href="#how-it-works">See how it works <Arrow /></a>
-          </div>
-          <div className="hero-proof">
-            <span className="proof-star" aria-hidden="true">✳</span>
-            <span>For the coach on the whiteboard<br />and the athlete on the floor.</span>
-          </div>
-        </div>
-        <div className="hero-visual">
-          <div className="visual-orbit orbit-one" />
-          <div className="visual-orbit orbit-two" />
-          <div className="visual-label label-top">PROGRAM WITH INTENT <span>↗</span></div>
-          <SessionPreview />
-          <div className="visual-label label-bottom"><span className="lime-square" /> BUILT AROUND THE WORKOUT</div>
-        </div>
-      </section>
-
-      <section className="signal-band" aria-label="Ctosfit workflow">
-        <span>DESIGN THE SESSION</span><b>↗</b><span>PUBLISH WITH CONFIDENCE</span><b>↗</b><span>TRACK WHAT MATTERS</span>
-      </section>
-
-      <section className="workflow-section" id="how-it-works">
-        <div className="section-heading">
-          <p className="eyebrow"><span className="eyebrow-line" /> THE WORKFLOW</p>
-          <h2>From the first rep<br />to the next <em>personal best.</em></h2>
-          <p>Programming, publishing and progress belong in one flow. Ctosfit keeps the details connected so your people can focus on training.</p>
-        </div>
-        <div className="workflow-grid">
-          <article className="workflow-card">
-            <span className="card-number">01 / PROGRAM</span>
-            <div className="card-illustration program-illustration" aria-hidden="true">
-              <div className="illustration-line line-a" /><div className="illustration-line line-b" /><div className="illustration-line line-c" />
-              <span className="illustration-tag">AMRAP · 12:00</span><span className="illustration-dot dot-a" /><span className="illustration-dot dot-b" />
-            </div>
-            <h3>Build the session,<br />block by block.</h3>
-            <p>Give every part of the day its structure, movements and intent. Your programming stays easy to scan and easy to reuse.</p>
-          </article>
-          <article className="workflow-card">
-            <span className="card-number">02 / PUBLISH</span>
-            <div className="card-illustration publish-illustration" aria-hidden="true">
-              <div className="publish-sheet"><span>MONDAY WOD</span><i /><i /><i /></div><span className="publish-stamp">READY<br />TO GO</span>
-            </div>
-            <h3>One version.<br />The whole box.</h3>
-            <p>When a coach publishes, athletes get the same clear plan. The published workout remains part of your training history.</p>
-          </article>
-          <article className="workflow-card">
-            <span className="card-number">03 / PROGRESS</span>
-            <div className="card-illustration progress-illustration" aria-hidden="true">
-              <div className="progress-number">08:42<small>BEST TIME</small></div><div className="progress-chart"><i /><i /><i /><i /><i /><i /><i /></div>
-            </div>
-            <h3>Results that<br />mean something.</h3>
-            <p>Typed scores stay tied to the workout and the athlete. Review history and recognize progress without losing context.</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="box-section" id="for-boxes">
-        <div className="box-section-inner">
-          <div className="box-copy">
-            <p className="eyebrow"><span className="eyebrow-line" /> MADE FOR BOX LIFE</p>
-            <h2>Less chasing.<br /><em>More coaching.</em></h2>
-            <p>Give owners a clear view of the box, coaches a focused place to program, and athletes a simple way to show up and log the work.</p>
-            <button className="button button-light" onClick={onDemo}>See the roles in action <Arrow diagonal /></button>
-          </div>
-          <div className="role-stack">
-            <div className="role-row"><span className="role-symbol owner-symbol">O</span><span><strong>Owner</strong><small>Keep the box organized</small></span><span className="role-arrow">↗</span></div>
-            <div className="role-row"><span className="role-symbol coach-symbol">C</span><span><strong>Coach</strong><small>Program with a plan</small></span><span className="role-arrow">↗</span></div>
-            <div className="role-row"><span className="role-symbol athlete-symbol">A</span><span><strong>Athlete</strong><small>See the work. Log the result.</small></span><span className="role-arrow">↗</span></div>
-            <div className="role-note"><span className="lime-square" /> One training story, from both sides of the whiteboard.</div>
-          </div>
-        </div>
-      </section>
-
-      <section className="closing-section">
-        <div className="closing-grid" aria-hidden="true">{Array.from({ length: 8 }, (_, index) => <i key={index} />)}</div>
-        <div className="closing-content">
-          <p className="eyebrow"><span className="eyebrow-line" /> TAKE A LOOK AROUND</p>
-          <h2>Your next training<br />day starts <em>here.</em></h2>
-          <button className="button button-lime" onClick={onDemo}>Explore the demo <Arrow diagonal /></button>
-          <p className="closing-footnote">A guided preview with sample box data. No account or live data required.</p>
-        </div>
-      </section>
-    </>
-  );
 }
 
 function OwnerDemo() {
@@ -277,10 +118,6 @@ function Demo() {
   );
 }
 
-function Footer() {
-  return <footer className="site-footer"><a className="wordmark footer-wordmark" href="#top"><span className="brand-mark">C</span><span>ctosfit</span></a><span>Training, in sync.</span><a href="#top">Back to top ↑</a><small>© 2026 Ctosfit · Built for the work.</small></footer>;
-}
-
 function readRoute() {
   if (resolveAppRoute(window.location.pathname) === "invite") return "invite" as const;
   const config = readOidcConfig();
@@ -315,11 +152,6 @@ export default function App() {
     document.title = `Ctosfit — ${name}`;
   }, [routeForRender]);
 
-  function openDemo() {
-    document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    window.history.replaceState(null, "", "#demo");
-  }
-
   if (routeForRender === "coach" || routeForRender === "athlete") {
     return <RoleWorkspace role={routeForRender} />;
   }
@@ -337,5 +169,10 @@ export default function App() {
     </main>;
   }
 
-  return <><a className="skip-link" href="#main-content">Skip to content</a><Header onDemo={openDemo} /><main id="main-content"><Landing onDemo={openDemo} /><Demo /><AuthenticatedWorkspace /></main><Footer /></>;
+  return <div className="public-home" id="top">
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    <PublicHeader />
+    <main id="main-content" tabIndex={-1}><PublicLanding /><Demo /><AuthenticatedWorkspace /></main>
+    <PublicFooter />
+  </div>;
 }
