@@ -1,0 +1,10 @@
+{
+  "issueKey": "WOD-83",
+  "repository": "haviana/ctosfit",
+  "branch": "codex/factory/WOD-83",
+  "lockBranch": "codex/factory-lock/WOD-83",
+  "targetBranch": "main",
+  "runId": "factory-WOD-83-2026-12-05T08:38:42.132Z",
+  "implementer": "codex",
+  "claimedAt": "2026-12-05T08:38:42.132Z"
+}
