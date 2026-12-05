@@ -195,7 +195,11 @@ function PrescriptionSummary({ movement }: { movement: BoardMovement }) {
     ...(movement.variants?.BEGINNER ? [{ key: "BEGINNER", label: "Beginner (legacy)" }] : []),
     { key: "RX_PLUS", label: "RX+" },
   ];
-  return <dl className="prescription-summary" aria-label={`Prescriptions for ${movement.name}`}>
+  return <dl
+    className="prescription-summary"
+    style={{ ["--prescription-columns" as string]: String(columns.length) }}
+    aria-label={`Prescriptions for ${movement.name}`}
+  >
     {columns.map(({ key, label }) => {
       const detail = movement.variantDetails?.[key];
       const targets = movement.variants?.[key];

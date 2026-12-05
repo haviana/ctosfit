@@ -135,6 +135,8 @@ describe("board editor", () => {
 
     expect(markup.indexOf('aria-label="Reorder Warm-up"')).toBeLessThan(markup.indexOf('aria-label="Reorder Weightlifting"'));
     const summary = markup.match(/<dl class="prescription-summary"[^>]*aria-label="Prescriptions for Back Squat">.*?<\/dl>/)?.[0];
+    expect(summary).toContain("--prescription-columns:4");
+    expect(summary).not.toContain("grid-template-columns");
     expect(summary).toContain("<dt>RX</dt><dd>5 reps</dd>");
     expect(summary).toContain("<dt>Scaled</dt><dd><strong>Row</strong>");
     expect(summary).toContain("2 sets · 200 m · Rest 30s");
@@ -156,6 +158,7 @@ describe("board editor", () => {
   it("does not offer a new Beginner prescription or a publish action in the editor", () => {
     const markup = renderEditor();
     expect(markup).not.toMatch(/beginner \(legacy\)/i);
+    expect(markup).toContain("--prescription-columns:3");
     expect(markup).not.toContain("Publish snapshot");
     expect(markup).toContain("Save draft");
   });
