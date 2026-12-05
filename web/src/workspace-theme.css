@@ -42,7 +42,7 @@
 }
 
 /* Workspace design tokens from the Ctosfit redesign prototype. */
-.app-shell {
+:is(.app-shell, .sign-in-screen) {
   --color-accent: #dff23a;
   --color-accent-strong: #c6dc22;
   --color-accent-ink: #14180c;
@@ -92,7 +92,7 @@
 }
 
 
-.app-shell {
+:is(.app-shell, .sign-in-screen) {
   color-scheme: light;
   --theme-navigation: var(--color-dark-2);
   --theme-navigation-text: var(--color-dark-text);
@@ -134,7 +134,7 @@
   --theme-error-border: #8f4945;
 }
 
-.app-shell :focus-visible {
+:is(.app-shell, .sign-in-screen) :focus-visible {
   outline-color: var(--theme-focus);
 }
 
@@ -142,12 +142,12 @@
   outline-color: var(--color-accent);
 }
 
-.app-shell .button {
+:is(.app-shell, .sign-in-screen) .button {
   border-radius: var(--radius-sm);
 }
 
 .app-shell .skip-link,
-.app-shell .brand-mark {
+:is(.app-shell, .sign-in-screen) .brand-mark {
   color: var(--color-accent-ink);
 }
 
@@ -156,29 +156,24 @@
   color: var(--ink);
 }
 
-.app-shell .button-dark {
+:is(.app-shell, .sign-in-screen) .button-dark {
   background: var(--color-accent);
   color: var(--color-accent-ink);
 }
 
-.app-shell .button-dark:hover {
+:is(.app-shell, .sign-in-screen) .button-dark:hover {
   background: var(--color-accent-strong);
 }
 
 .app-shell :is(
   .connected-heading > div > p:last-child,
-  .auth-card p, .connected-card p, .connected-toolbar label,
+  .connected-card p, .connected-toolbar label,
   .workspace-form label, .score-live-form label, .date-control,
   .connected-session, .connected-hint, .live-list > p, .live-list-row span,
   .live-list-row code, .publication-choice > span, .publication-block > span,
   .publication-block p, .board-kicker
 ) {
   color: var(--muted);
-}
-
-.app-shell .connected-icon {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
 }
 
 .workspace-segmented {
@@ -300,4 +295,62 @@
   border-color: var(--theme-error-border, #efb9ac);
   background: var(--theme-error-background, #fff0ed);
   color: var(--theme-error-text, #8f3528);
+}
+
+.sign-in-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: clamp(var(--space-4), 5vw, var(--space-7));
+}
+
+.sign-in-panel {
+  width: min(100%, 460px);
+  padding: clamp(var(--space-4), 6vw, var(--space-7));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.sign-in-panel h1 {
+  margin: var(--space-5) 0 var(--space-2);
+  font: 700 var(--text-2xl)/var(--leading-tight) var(--display);
+}
+
+.sign-in-panel > p {
+  margin: 0 0 var(--space-5);
+  color: var(--muted);
+}
+
+.sign-in-form,
+.sign-in-form label {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sign-in-form label {
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.sign-in-form input {
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--space-3);
+  border: 1px solid var(--theme-control-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.sign-in-panel .button {
+  min-height: 44px;
+  font-size: var(--text-md);
+}
+
+.sign-in-panel .button:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }

@@ -78,17 +78,6 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     return () => window.clearTimeout(timeout);
   }, [invalidateSession, session]);
 
-  async function signIn(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    const form = event ? new FormData(event.currentTarget) : null;
-    setError("");
-    setBusy(true);
-    try {
-      const next = await auth.login({ email: String(form?.get("email") ?? ""), password: String(form?.get("password") ?? "") });
-      setSession(next);
-    } catch (reason) { setError(parseError(reason)); }
-    finally { setBusy(false); }
-  }
   function signOut() { boxCreation.current?.abort(); auth.logout(); setSession(null); setDrafts([]); setBusy(false); setError(""); }
   function changeBox(value: string) {
     if (value === boxId) return;
@@ -139,25 +128,25 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   if (!session && view === "library") return <LibrarySurface />;
   if (!session && view === "program") return <ProgramSurface />;
 
+  if (!session) return <section className="connected-section" id="member-workspace" aria-label="Member workspace">
+    {error && <Toast tone="error">{error}</Toast>}
+    <a className="button button-dark" href={lockRole ? `/sign-in?workspace=${initialRole === "ATHLETE" ? "athlete" : "coach"}` : "/sign-in"}>Sign in</a>
+  </section>;
+
   return <section className="connected-section" id="member-workspace">
     <div className="connected-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> MEMBER WORKSPACE</p><h2>Your box,<br /><em>in the flow.</em></h2><p>Sign in to work with your box’s live workouts and results. Access is checked against your active membership.</p></div>
-      {session && <button className="button button-outline" onClick={signOut}>Sign out</button>}
+      <button className="button button-outline" onClick={signOut}>Sign out</button>
     </div>
     {!lockRole && <nav className="workspace-entry-links" aria-label="Open a workspace">
       <a className="button button-outline" href="/coach">Coach workspace</a>
       <a className="button button-outline" href="/athlete">Athlete workspace</a>
     </nav>}
-    {auth.mode === "oidc" && !auth.isConfigured() && <div className="connected-card"><h3>Sign-in needs setup</h3><p>Configure the OIDC issuer and client ID in <code>web/.env.local</code>. See the local development guide.</p></div>}
-    {auth.mode === "oidc" && auth.isConfigured() && !session && <div className="connected-card auth-card"><div><span className="connected-icon">↗</span><h3>Sign in to your box</h3><p>Continue with your organization’s identity provider. The public demo remains available without an account.</p></div><button className="button button-dark" onClick={() => void signIn()}>Continue with secure sign-in <span aria-hidden="true">↗</span></button></div>}
-    {auth.mode === "local" && !session && <div className="connected-card auth-card"><div><span className="connected-icon">↗</span><h3>Sign in to your box</h3><p>Use the email and password for your Ctosfit account. There is no open registration; an owner or coach sends you an invite.</p></div><form className="workspace-form" onSubmit={event => void signIn(event)}><label>Email<input name="email" type="email" required autoComplete="username" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label><button className="button button-dark" disabled={busy} type="submit">Sign in</button></form></div>}
-    {session && <>
-      <div className="connected-toolbar"><label>Box ID<input value={boxId} onChange={event => changeBox(event.target.value)} placeholder="Paste your box ID" spellCheck={false} /></label>{!lockRole && <label>Workspace<select value={selectedRole} onChange={event => setSelectedRole(event.target.value as Role)}><option value="BOX_OWNER">Box owner</option><option value="COACH">Coach</option><option value="ATHLETE">Athlete</option></select></label>}<span className="connected-session">Signed in · token held for this tab</span></div>
-      {!boxId && (lockRole
-        ? <div className="connected-card"><h3>Select your box</h3><p>Enter a box ID above. Your active membership determines which actions the API allows in this workspace.</p></div>
-        : <div className="connected-onboarding"><div><p className="demo-overline">GET STARTED</p><h3>Create your box</h3><p>Creating a box makes your signed-in account its first owner. Coaches and athletes can instead enter an existing box ID supplied by an owner.</p></div><form className="workspace-form" onSubmit={event => void createBox(event)}><label>Box name<input name="boxName" required maxLength={120} /></label><label>Time zone<input name="timeZone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} /></label><button className="button button-dark" disabled={busy}>Create box</button></form></div>)}
-      {session.user && (session.user.roles.includes("BOX_OWNER") || session.user.roles.includes("COACH")) && <InviteManager apiUrl={auth.apiUrl} accessToken={session.accessToken} roles={session.user.roles} />}
-      {boxId && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}:${view}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={selectedRole} view={view} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
-    </>}
+    <div className="connected-toolbar"><label>Box ID<input value={boxId} onChange={event => changeBox(event.target.value)} placeholder="Paste your box ID" spellCheck={false} /></label>{!lockRole && <label>Workspace<select value={selectedRole} onChange={event => setSelectedRole(event.target.value as Role)}><option value="BOX_OWNER">Box owner</option><option value="COACH">Coach</option><option value="ATHLETE">Athlete</option></select></label>}<span className="connected-session">Signed in · token held for this tab</span></div>
+    {!boxId && (lockRole
+      ? <div className="connected-card"><h3>Select your box</h3><p>Enter a box ID above. Your active membership determines which actions the API allows in this workspace.</p></div>
+      : <div className="connected-onboarding"><div><p className="demo-overline">GET STARTED</p><h3>Create your box</h3><p>Creating a box makes your signed-in account its first owner. Coaches and athletes can instead enter an existing box ID supplied by an owner.</p></div><form className="workspace-form" onSubmit={event => void createBox(event)}><label>Box name<input name="boxName" required maxLength={120} /></label><label>Time zone<input name="timeZone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} /></label><button className="button button-dark" disabled={busy}>Create box</button></form></div>)}
+    {session.user && (session.user.roles.includes("BOX_OWNER") || session.user.roles.includes("COACH")) && <InviteManager apiUrl={auth.apiUrl} accessToken={session.accessToken} roles={session.user.roles} />}
+    {boxId && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}:${view}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={selectedRole} view={view} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
     {error && <Toast tone="error">{error}</Toast>}
   </section>;
 }
