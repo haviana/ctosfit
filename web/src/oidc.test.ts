@@ -5,6 +5,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("resolveSignInReturnPath", () => {
   it.each([
+    ["/sign-in", "/sign-in"],
+    ["/sign-in/", "/sign-in"],
+    ["/sign-in?workspace=athlete", "/sign-in?workspace=athlete"],
+    ["/sign-in?workspace=coach", "/sign-in?workspace=coach"],
+    ["//attacker.example", "/"],
+    ["/sign-in?next=https://attacker.example", "/"],
+    ["/%73ign-in", "/"],
     ["/coach", "/coach"],
     ["/coach/", "/coach"],
     ["/athlete", "/athlete"],
@@ -19,12 +26,12 @@ describe("resolveSignInReturnPath", () => {
 });
 
 describe("finishSignInOnce", () => {
-  it.each(["/", "/auth/callback"])("stores the session after a single token exchange at %s", async pathname => {
+  it.each([["/", "/coach"], ["/auth/callback", "/sign-in?workspace=coach"]])("stores one token exchange at %s and returns to %s", async (pathname, returnPath) => {
     const origin = "https://app.example";
     const issuer = "https://issuer.example";
     const redirectUri = `${origin}${pathname}`;
     const location = { origin, pathname, search: "?code=example&state=state" };
-    const storage = new Map([["ctosfit.oidc.flow", JSON.stringify({ verifier: "verifier", state: "state", nonce: "nonce", returnPath: "/coach" })]]);
+    const storage = new Map([["ctosfit.oidc.flow", JSON.stringify({ verifier: "verifier", state: "state", nonce: "nonce", returnPath })]]);
     vi.stubGlobal("sessionStorage", {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
@@ -50,11 +57,11 @@ describe("finishSignInOnce", () => {
     await expect(Promise.all([finishSignInOnce(config), finishSignInOnce(config)])).resolves.toEqual([true, true]);
     expect(fetchMock.mock.calls.filter(([url]) => url === `${issuer}/token`)).toHaveLength(1);
     expect(readSession()?.accessToken).toBe("example-token");
-    expect(location.pathname).toBe("/coach");
+    expect(location.pathname).toBe(returnPath);
   });
 
-  it.each(["/", "/auth/callback"])("shares the callback exchange at %s and retains the retry destination", async (pathname) => {
-    const flow = JSON.stringify({ verifier: "verifier", state: "state", nonce: "nonce", returnPath: "/athlete" });
+  it.each([["/", "/athlete"], ["/auth/callback", "/sign-in?workspace=athlete"]])("shares the exchange at %s and retains %s on failure", async (pathname, returnPath) => {
+    const flow = JSON.stringify({ verifier: "verifier", state: "state", nonce: "nonce", returnPath });
     const location = { origin: "https://app.example", pathname, search: "?code=code&state=state" };
     const replaceState = vi.fn((_state, _title, nextPath: string) => {
       location.pathname = nextPath;
@@ -77,10 +84,10 @@ describe("finishSignInOnce", () => {
 
     expect(replay).toBe(first);
     expect(sessionStorage.removeItem).toHaveBeenCalledOnce();
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/athlete");
+    expect(replaceState).toHaveBeenCalledWith(null, "", returnPath);
     await expect(first).rejects.toThrow("Could not load sign-in configuration");
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(location.pathname).toBe("/athlete");
+    expect(location.pathname).toBe(returnPath);
     expect(location.search).toBe("");
     await expect(finishSignInOnce(config)).resolves.toBe(false);
   });

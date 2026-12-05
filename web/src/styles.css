@@ -1948,7 +1948,7 @@ h1 em,h2 em{
   height:65px;
   padding:0 19px
 }
-.main-nav{
+.main-nav a:not([href="/sign-in"]){
   display:none
 }
 .header-cta{
@@ -2392,10 +2392,8 @@ h1 em,h2 em{
 .connected-heading h2 em{font-family:Georgia,serif;font-weight:400}
 .connected-heading>div>p:last-child{max-width:480px;color:#5c6459;line-height:1.6}
 .connected-card,.workspace-card{max-width:1180px;margin:0 auto;padding:var(--space-6,32px);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg,20px);box-shadow:0 14px 40px #20291c0c}
-.auth-card{display:flex;align-items:center;justify-content:space-between;gap:32px}
-.auth-card h3,.connected-card h3{margin:14px 0 8px;font-size:26px}
-.auth-card p,.connected-card p{max-width:560px;color:#687064;line-height:1.6}
-.connected-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#e7f3ad;font-size:22px}
+.connected-card h3{margin:14px 0 8px;font-size:26px}
+.connected-card p{max-width:560px;color:#687064;line-height:1.6}
 .connected-toolbar{display:flex;align-items:end;gap:18px;max-width:1180px;margin:0 auto 18px;padding:20px 24px;background:var(--surface);border:1px solid var(--border);border-radius:16px}
 .connected-toolbar label,.workspace-form label,.publish-row label,.score-live-form label,.date-control{display:grid;gap:7px;color:#4f594a;font-size:12px;font-weight:650;flex:1}
 .connected-toolbar input,.connected-toolbar select,.workspace-form input,.workspace-form select,.publish-row input,.score-live-form input,.score-live-form select,.date-control input{width:100%;min-width:0;padding:var(--space-3,12px);border:1px solid var(--theme-control-border,#d7dbd0);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit}
@@ -2432,7 +2430,7 @@ h1 em,h2 em{
 .date-control{max-width:200px}
 @media(max-width:720px){
  .connected-section{padding:72px 18px}
- .connected-heading,.auth-card,.workspace-card-heading{align-items:start;flex-direction:column}
+ .connected-heading,.workspace-card-heading{align-items:start;flex-direction:column}
  .connected-heading{margin-bottom:28px}
  .connected-card,.workspace-card{padding:18px;border-radius:15px}
  .connected-toolbar{align-items:stretch;flex-direction:column;padding:16px}
@@ -2442,7 +2440,6 @@ h1 em,h2 em{
  .live-list-row{grid-template-columns:1fr;gap:5px}
  .publish-row{align-items:stretch;flex-direction:column}
  .publish-row label{max-width:none}
- .site-header .main-nav a[href="#member-workspace"]{display:none}
 }
 .connected-onboarding{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:28px;align-items:center;max-width:1180px;margin:18px auto 0;padding:28px;background:#fff;border:1px solid #dce0d5;border-radius:18px}
 .connected-onboarding h3{margin:8px 0;font-size:26px}

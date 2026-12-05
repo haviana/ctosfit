@@ -4,7 +4,8 @@ The web app contains a public landing page, a fictional browser-only demo, and a
 
 The application routes are:
 
-- `/` — public landing page, demo, and sign-in entry point.
+- `/` — public landing page, demo, and signed-in box onboarding.
+- `/sign-in` — invite-only local or OIDC sign-in.
 - `/coach` — responsive coach workspace shell.
 - `/athlete` — responsive athlete workspace shell.
 - `/invite/:token` — accept an account invite.

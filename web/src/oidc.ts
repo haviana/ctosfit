@@ -7,7 +7,7 @@ export type OidcConfig = {
 
 type OidcMetadata = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string };
 export type Session = { accessToken: string; expiresAt: number };
-type SignInReturnPath = "/" | "/coach" | "/athlete";
+type SignInReturnPath = "/" | "/coach" | "/athlete" | "/sign-in" | "/sign-in?workspace=coach" | "/sign-in?workspace=athlete";
 type OidcFlow = { verifier: string; state: string; nonce: string; returnPath: SignInReturnPath };
 
 const SESSION_KEY = "ctosfit.oidc.session";
@@ -27,7 +27,16 @@ const decodeBase64Url = (value: string) => {
 
 export function resolveSignInReturnPath(pathname: string | null | undefined): SignInReturnPath {
   const normalized = pathname && pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return normalized === "/coach" || normalized === "/athlete" ? normalized : "/";
+  switch (normalized) {
+    case "/coach":
+    case "/athlete":
+    case "/sign-in":
+    case "/sign-in?workspace=coach":
+    case "/sign-in?workspace=athlete":
+      return normalized;
+    default:
+      return "/";
+  }
 }
 
 export function readSignInReturnPath(): SignInReturnPath {
@@ -65,7 +74,12 @@ export async function beginSignIn(config: OidcConfig) {
   const verifier = randomString(48);
   const state = randomString();
   const nonce = randomString();
-  const returnPath = resolveSignInReturnPath(window.location.pathname);
+  const pathname = resolveSignInReturnPath(window.location.pathname);
+  const entryPath = `${pathname}${window.location.search}`;
+  const returnPath = pathname === "/sign-in"
+    && (entryPath === "/sign-in?workspace=coach" || entryPath === "/sign-in?workspace=athlete")
+    ? entryPath
+    : pathname;
   sessionStorage.setItem(FLOW_KEY, JSON.stringify({ verifier, state, nonce, returnPath } satisfies OidcFlow));
   const authorize = new URL(metadata.authorization_endpoint);
   authorize.search = new URLSearchParams({

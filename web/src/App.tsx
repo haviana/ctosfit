@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import AppShell, { type ShellView } from "./AppShell";
 import AuthenticatedWorkspace from "./AuthenticatedWorkspace";
 import InviteAccept from "./InviteAccept";
+import SignInScreen from "./SignInScreen";
 import { isSignInCallback, readOidcConfig, readSignInReturnPath } from "./oidc";
 import { resolveAppRoute, resolveRouteForRender } from "./routes";
 
@@ -29,7 +30,7 @@ function Header({ onDemo }: { onDemo: () => void }) {
       <nav className="main-nav" aria-label="Main navigation">
         <a href="#how-it-works">How it works</a>
         <a href="#for-boxes">For your box</a>
-        <a href="#member-workspace">Sign in</a>
+        <a href="/sign-in">Sign in</a>
       </nav>
       <button className="button button-dark header-cta" onClick={onDemo}>
         Explore the demo <Arrow diagonal />
@@ -310,7 +311,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (routeForRender === "coach" || routeForRender === "athlete") return;
-    const name = routeForRender === "invite" ? "Accept invite" : routeForRender === "not-found" ? "Page not found" : "training, in sync";
+    const name = routeForRender === "sign-in" ? "Sign in" : routeForRender === "invite" ? "Accept invite" : routeForRender === "not-found" ? "Page not found" : "training, in sync";
     document.title = `Ctosfit — ${name}`;
   }, [routeForRender]);
 
@@ -324,6 +325,7 @@ export default function App() {
   }
 
   if (routeForRender === "invite") return <InviteAccept />;
+  if (routeForRender === "sign-in") return <SignInScreen />;
 
   if (routeForRender === "not-found") {
     return <main className="not-found-page" id="main-content">
