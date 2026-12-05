@@ -1,3 +1,4 @@
+import { SectionCard } from "./workspace-components";
 export type NumberFieldKey =
   | "durationSeconds" | "intervalSeconds" | "intervalCount"
   | "workSeconds" | "restSeconds" | "rounds" | "sets" | "timeCapSeconds"
@@ -141,7 +142,7 @@ export function BlockPrescription({ block }: { block: WorkoutBlock }) {
         : block.format?.kind === "AMRAP" ? `AMRAP ${block.format.durationSeconds ? block.format.durationSeconds / 60 : "?"} min${block.format.restBetweenRoundsSeconds ? ` · rest ${block.format.restBetweenRoundsSeconds}s between rounds` : ""}`
           : null;
 
-  return <section className="publication-block">
+  return <SectionCard>
     <strong>{block.title}</strong>
     <span>{block.intent.replaceAll("_", " ")}</span>
     {wodLine && <p className="wod-athlete-summary"><strong>{wodLine}</strong></p>}
@@ -159,5 +160,5 @@ export function BlockPrescription({ block }: { block: WorkoutBlock }) {
           <div key={variant}>{variant === "RX_PLUS" ? "RX+" : variant}: {move.variantDetails?.[variant] ? <><strong>{move.variantDetails[variant].movementName}</strong>{move.variantDetails[variant].setGroups.map(group => <p key={group.id}>{group.sets} × {group.targets.map(targetLabel).join(" + ")}{group.restSeconds ? ` · Rest ${group.restSeconds}s after group` : ""}</p>)}{move.variantDetails[variant].notes}</> : targets.map(targetLabel).join(" + ")}</div>)}
       </li>)}
     </ol>
-  </section>;
+  </SectionCard>;
 }
