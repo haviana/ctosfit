@@ -289,8 +289,7 @@ function readRoute() {
 
 function RoleWorkspace({ role }: { role: "coach" | "athlete" }) {
   const [view, setView] = useState<ShellView>(role === "coach" ? "program" : "today");
-  const titles: Record<ShellView, string> = { today: "Today", program: "Program", library: "Library", account: "Account" };
-  return <AppShell role={role} title={titles[view]} view={view} onView={setView}>
+  return <AppShell role={role} view={view} onView={setView}>
     <AuthenticatedWorkspace key={role} view={view} initialRole={role === "coach" ? "COACH" : "ATHLETE"} lockRole />
   </AppShell>;
 }
@@ -310,7 +309,8 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    const name = routeForRender === "coach" ? "Coach workspace" : routeForRender === "athlete" ? "Athlete workspace" : routeForRender === "invite" ? "Accept invite" : "training, in sync";
+    if (routeForRender === "coach" || routeForRender === "athlete") return;
+    const name = routeForRender === "invite" ? "Accept invite" : routeForRender === "not-found" ? "Page not found" : "training, in sync";
     document.title = `Ctosfit — ${name}`;
   }, [routeForRender]);
 

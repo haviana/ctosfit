@@ -3,27 +3,36 @@ import { describe, expect, it } from "vitest";
 import AppShell from "./AppShell";
 
 describe("AppShell", () => {
-  it("gives coaches Today, Program, Library, and Account", () => {
+  it("gives coaches a rail with Today, Program, Library, and Account", () => {
     const markup = renderToStaticMarkup(
-      <AppShell role="coach" title="Program" view="program" onView={() => undefined}><p>Board</p></AppShell>,
+      <AppShell role="coach" view="program" onView={() => undefined}><p>Board</p></AppShell>,
     );
-    expect(markup).toContain("Today");
-    expect(markup).toContain("Program");
-    expect(markup).toContain("Library");
-    expect(markup).toContain("Account");
-    expect(markup).toContain("Board");
-    expect(markup).toContain("app-shell-tabbar");
+    expect(markup).toContain('<nav class="app-shell-nav" aria-label="Coach workspace">');
+    expect(markup).not.toContain("app-shell-tabbar");
+    for (const label of ["Today", "Program", "Library", "Account"]) {
+      expect(markup).toContain(`>${label}</button>`);
+    }
+    expect(markup).toContain('<button type="button" aria-current="page">Program</button>');
+    expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
     expect(markup).toContain('data-theme="light"');
-    expect(markup).toContain('aria-current="page"');
+    expect(markup).toContain("<h1>Program</h1>");
+    expect(markup).toContain('href="#route-content">Skip to workspace');
+    expect(markup).toContain('<main id="route-content" class="app-shell-content" tabindex="-1"><p>Board</p>');
   });
 
-  it.each(["today", "library", "account"] as const)("uses the dark athlete theme on %s and hides programming", view => {
-    const markup = renderToStaticMarkup(
-      <AppShell role="athlete" title="Today" view={view} onView={() => undefined}><p>Day</p></AppShell>,
-    );
-    expect(markup).toContain("Today");
-    expect(markup).not.toContain("Program");
-    expect(markup).toContain('data-theme="dark"');
-    expect(markup).toContain("Day");
-  });
+  it.each([["today", "Today"], ["library", "Library"], ["account", "Account"]] as const)(
+    "gives athletes a tab bar and a useful title for %s", (view, title) => {
+      const markup = renderToStaticMarkup(
+        <AppShell role="athlete" view={view} onView={() => undefined}><p>Day</p></AppShell>,
+      );
+      expect(markup).toContain('<nav class="app-shell-tabbar" aria-label="Athlete workspace">');
+      expect(markup).not.toContain("app-shell-nav");
+      expect(markup).not.toContain("Program");
+      expect(markup).toContain('data-theme="dark"');
+      expect(markup).toContain(`<h1>${title}</h1>`);
+      expect(markup).toContain(`aria-current="page">${title}</button>`);
+      expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
+      expect(markup).toContain('href="#route-content">Skip to workspace');
+    },
+  );
 });
