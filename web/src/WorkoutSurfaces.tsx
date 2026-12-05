@@ -52,7 +52,7 @@ export function ProgramSurface({
     try {
       if (onSave) await onSave({ title, sections, visibility, athleteIds: assigned });
       else saveDemoBoard({ title, sections, visibility, athleteIds: assigned });
-      setNotice({ message: onSave ? "Workout saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in." });
+      setNotice({ message: onSave ? "Draft saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in." });
     } catch (error) {
       setNotice({ message: error instanceof Error ? error.message : "The workout could not be saved.", tone: "error" });
     } finally {
@@ -86,7 +86,7 @@ export function ProgramSurface({
       }
     }}
     onSave={() => void save()}
-    saveLabel={onSave ? "Save workout" : "Save demo board"}
+    saveLabel={onSave ? "Save draft" : "Save demo board"}
     saving={saving}
     notice={notice}
     onCreateExercise={onCreateExercise}
