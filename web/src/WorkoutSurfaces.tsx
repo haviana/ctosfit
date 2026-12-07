@@ -25,6 +25,7 @@ export function ProgramSurface({
   onSave,
   onSaveLayout,
   onCreateExercise,
+  busy = false,
   initialTitle = "Monday", initialVisibility = "BOX", initialAthleteIds = [], benchmarks = [],
 }: {
   initialTitle?: string;
@@ -35,6 +36,7 @@ export function ProgramSurface({
   initialSections?: BoardSection[];
   athletes?: AthleteOption[];
   templates?: TemplateOption[];
+  busy?: boolean;
   onSave?: (input: { title: string; sections: BoardSection[]; visibility: "BOX" | "PRIVATE"; athleteIds: string[] }) => Promise<void>;
   onSaveLayout?: (name: string, sections: BoardSection[]) => Promise<void>;
   onCreateExercise?: (input: NewExercise) => Promise<void>;
@@ -47,6 +49,7 @@ export function ProgramSurface({
   const [saving, setSaving] = useState(false);
 
   async function save() {
+    if (saving || busy) return;
     setSaving(true);
     setNotice(undefined);
     try {
@@ -87,7 +90,7 @@ export function ProgramSurface({
     }}
     onSave={() => void save()}
     saveLabel={onSave ? "Save draft" : "Save demo board"}
-    saving={saving}
+    saving={saving || busy}
     notice={notice}
     onCreateExercise={onCreateExercise}
   /></>;

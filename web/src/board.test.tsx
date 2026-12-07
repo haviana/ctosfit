@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { DraftRow } from "./AuthenticatedWorkspace";
 import BoardEditor, { DayCards } from "./BoardEditor";
 import { addLibraryMovement, applyBoardDrag, filterMovements, movementReps, sampleDay, sampleLibrary, setMovementReps, setSectionReps } from "./board-model";
-import { blocksToSections, workoutBlocks } from "./WorkoutSurfaces";
+import { createDraftMutationRunner } from "./draft-mutations";
+import { blocksToSections, ProgramSurface, workoutBlocks } from "./WorkoutSurfaces";
 
 describe("movement library filters", () => {
   it("filters by category and search text", () => {
@@ -216,7 +217,7 @@ describe("board editor", () => {
     });
   });
 
-  it("disables saved-draft actions while busy", () => {
+  it("disables saved-draft and editor actions while busy", () => {
     const markup = renderToStaticMarkup(
       <DraftRow
         draft={{ id: "draft-1", title: "White line", version: 2, blocks: [] }}
@@ -229,7 +230,111 @@ describe("board editor", () => {
     );
     expect(markup).toContain('aria-label="Rename draft"');
     expect(markup).toContain('aria-label="Publish saved draft"');
+    expect(markup).toMatch(/<input(?=[^>]*value="White line")(?=[^>]*disabled="")[^>]*>/);
+    expect(markup).toMatch(/<input(?=[^>]*name="scheduledFor")(?=[^>]*disabled="")[^>]*>/);
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Save title<\/button>/);
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Publish snapshot<\/button>/);
+
+    const editorMarkup = renderToStaticMarkup(
+      <ProgramSurface
+        library={sampleLibrary}
+        initialSections={sampleDay}
+        busy
+        onSave={async () => undefined}
+      />,
+    );
+    expect(editorMarkup).toMatch(/<button[^>]*disabled=""[^>]*>Save draft<\/button>/);
+  });
+
+  it("prevents publishing while a draft save is still in flight, then publishes the saved version", async () => {
+    const requests: { path: string; method?: string; body?: string }[] = [];
+    const busyStates: boolean[] = [];
+    let resolveSave!: (draft: { id: string; title: string; version: number; blocks: [] }) => void;
+    const heldSave = new Promise<{ id: string; title: string; version: number; blocks: [] }>(resolve => {
+      resolveSave = resolve;
+    });
+
+    const runner = createDraftMutationRunner({
+      async call<T>(path: string, init?: RequestInit) {
+        requests.push({ path, method: init?.method, body: typeof init?.body === "string" ? init.body : undefined });
+        if (path === "/api/coaches/workouts/draft-1" && init?.method === "PUT") {
+          return heldSave as Promise<T>;
+        }
+        return { id: "pub-1", title: "White line v2", workoutId: "draft-1", version: 2, scheduledFor: "2026-12-08", publishedAt: "2026-12-07T15:00:00Z", blocks: [] } as T;
+      },
+      onBusy: state => busyStates.push(state),
+    });
+
+    const pendingSave = runner.run(call =>
+      call<{ id: string; title: string; version: number; blocks: [] }>("/api/coaches/workouts/draft-1", {
+        method: "PUT",
+        body: JSON.stringify({ title: "White line v2", blocks: [], expectedVersion: 1 }),
+      }),
+    );
+
+    expect(runner.isBusy()).toBe(true);
+    expect(busyStates).toEqual([true]);
+
+    const busyEditor = renderToStaticMarkup(
+      <ProgramSurface library={sampleLibrary} initialSections={sampleDay} busy={runner.isBusy()} onSave={async () => undefined} />,
+    );
+    const busyRow = renderToStaticMarkup(
+      <DraftRow
+        draft={{ id: "draft-1", title: "White line", version: 1, blocks: [] }}
+        busy={runner.isBusy()}
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        runMutation={runner.run}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(busyEditor).toMatch(/<button[^>]*disabled=""[^>]*>Save draft<\/button>/);
+    expect(busyRow).toMatch(/<input(?=[^>]*value="White line")(?=[^>]*disabled="")[^>]*>/);
+    expect(busyRow).toMatch(/<button[^>]*disabled=""[^>]*>Save title<\/button>/);
+    expect(busyRow).toMatch(/<button[^>]*disabled=""[^>]*>Publish snapshot<\/button>/);
+
+    const blockedPublish = await runner.run(call =>
+      call("/api/coaches/workouts/draft-1/publish", {
+        method: "POST",
+        body: JSON.stringify({ scheduledFor: "2026-12-08" }),
+      }),
+    );
+    expect(blockedPublish).toEqual({ skipped: true });
+    expect(requests).toHaveLength(1);
+
+    resolveSave({ id: "draft-1", title: "White line v2", version: 2, blocks: [] });
+    const saveResult = await pendingSave;
+    expect(saveResult).toEqual({ skipped: false, value: { id: "draft-1", title: "White line v2", version: 2, blocks: [] } });
+    expect(runner.isBusy()).toBe(false);
+    expect(busyStates).toEqual([true, false]);
+
+    const readyRow = renderToStaticMarkup(
+      <DraftRow
+        draft={saveResult.skipped ? { id: "draft-1", title: "White line", version: 1, blocks: [] } : saveResult.value}
+        busy={runner.isBusy()}
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        runMutation={runner.run}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(readyRow).toContain("Draft v2");
+    expect(readyRow).toContain('value="White line v2"');
+    expect(readyRow).not.toMatch(/<button[^>]*disabled=""[^>]*>Publish snapshot<\/button>/);
+
+    const publishResult = await runner.run(call =>
+      call("/api/coaches/workouts/draft-1/publish", {
+        method: "POST",
+        body: JSON.stringify({ scheduledFor: "2026-12-08" }),
+      }),
+    );
+    expect(publishResult.skipped).toBe(false);
+    expect(requests).toEqual([
+      { path: "/api/coaches/workouts/draft-1", method: "PUT", body: JSON.stringify({ title: "White line v2", blocks: [], expectedVersion: 1 }) },
+      { path: "/api/coaches/workouts/draft-1/publish", method: "POST", body: JSON.stringify({ scheduledFor: "2026-12-08" }) },
+    ]);
+    expect(runner.isBusy()).toBe(false);
   });
 });
