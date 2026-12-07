@@ -265,7 +265,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
     /></>}
     <section className="live-list" aria-labelledby="saved-drafts-title"><h4 id="saved-drafts-title">Saved drafts and publishing</h4><p>Open a saved draft to edit it or copy it from the benchmark menu. Publishing sends the last saved version to its assigned audience.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" onClick={() => {
       void actions.call<Draft>(`/api/coaches/workouts/${item.id}`).then(draft => { if (mounted.current) { setEditing(draft); setEditorKey(key => key + 1); } }).catch(reason => setContextError(parseError(reason)));
-    }}>Open {item.title}</button><DraftRow draft={item} actions={actions} onError={setContextError} onBusy={setContextBusy} onPublished={load} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section>
+    }}>Open {item.title}</button><DraftRow draft={item} busy={busy} actions={actions} onError={setContextError} onBusy={setContextBusy} onPublished={load} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section>
   </div>{feedback}</>;
   if (view === "library") return <><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />{feedback}</>;
   return <><div className="workspace-card">
@@ -323,15 +323,25 @@ function MembershipRow({ member, disabled, onDeactivate, onUpdateRole }: { membe
   return <div className="member-row"><div><strong>{member.userId}</strong><small>{member.status}</small></div>{member.status === "ACTIVE" && <><select aria-label={`Role for ${member.userId}`} value={role} onChange={event => setRole(event.target.value as Role)}>{["BOX_OWNER", "COACH", "ATHLETE"].map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select><button type="button" className="subtle-button" disabled={disabled || role === member.role} onClick={() => void onUpdateRole(member.userId, role)}>Save role</button><button type="button" className="subtle-button" disabled={disabled} onClick={() => void onDeactivate(member.userId)}>Deactivate</button></>}</div>;
 }
 
-export function DraftRow({ draft, actions, onError, onBusy, onPublished }: { draft: Draft; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onPublished: () => Promise<void> }) {
+export function DraftRow({ draft, busy = false, actions, onError, onBusy, onPublished }: { draft: Draft; busy?: boolean; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onPublished: () => Promise<void> }) {
   const [title, setTitle] = useState(draft.title);
   const [savedTitle, setSavedTitle] = useState(draft.title);
-  const canRename = title.trim().length > 0 && title.trim() !== savedTitle;
+  useEffect(() => {
+    setTitle(draft.title);
+    setSavedTitle(draft.title);
+  }, [draft.title]);
+  const trimmed = title.trim();
+  const canRename = !busy && trimmed.length > 0 && trimmed !== savedTitle;
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canRename) return;
     onBusy(true); onError("");
-    try { await actions.call<Draft>(`/api/coaches/workouts/${draft.id}/title`, { method: "PUT", body: JSON.stringify({ title }) }); setSavedTitle(title.trim()); await onPublished(); }
+    try {
+      await actions.call<Draft>(`/api/coaches/workouts/${draft.id}/title`, { method: "PUT", body: JSON.stringify({ title: trimmed }) });
+      setTitle(trimmed);
+      setSavedTitle(trimmed);
+      await onPublished();
+    }
     catch (reason) { onError(parseError(reason)); }
     finally { onBusy(false); }
   }
@@ -353,7 +363,7 @@ export function DraftRow({ draft, actions, onError, onBusy, onPublished }: { dra
       }).then(() => onPublished()).catch(error => onError(parseError(error))).finally(() => onBusy(false));
     }}>
       <label>Publish date<input name="scheduledFor" type="date" required defaultValue={today()} /></label>
-      <button className="button button-lime" type="submit">Publish snapshot</button>
+      <button className="button button-lime" type="submit" disabled={busy}>Publish snapshot</button>
     </form>
     {draft.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
   </div>;

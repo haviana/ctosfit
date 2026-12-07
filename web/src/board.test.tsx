@@ -186,4 +186,50 @@ describe("board editor", () => {
     expect(markup.indexOf("Rename draft")).toBeLessThan(markup.indexOf("Publish saved draft"));
     expect(markup).toContain("Save title");
   });
+
+  it("shows variant notes and legacy Beginner populated only in variantDetails without mutating workoutBlocks", () => {
+    const movement = sampleDay[1].movements[0];
+    const rx = [{ kind: "REPETITIONS" as const, value: "5" }];
+    const beginnerDetail = {
+      exerciseId: movement.exerciseId,
+      movementName: movement.name,
+      notes: "Use goblet squat if needed",
+      setGroups: [{ id: "beg-1", sets: 3, targets: [{ kind: "REPETITIONS" as const, value: "8" }] }],
+    };
+    const existing = {
+      ...movement,
+      variants: { RX: rx },
+      variantDetails: { BEGINNER: beginnerDetail },
+    };
+    const strength = { ...sampleDay[1], formatDetails: { kind: "SETS_AND_REPS" as const, sets: 3 }, movements: [existing] };
+    const markup = renderEditor([strength]);
+    const summary = markup.match(/<dl class="prescription-summary"[^>]*aria-label="Prescriptions for Back Squat">.*?<\/dl>/)?.[0];
+    expect(summary).toContain("--prescription-columns:4");
+    expect(summary).toContain("<dt>Beginner (legacy)</dt>");
+    expect(summary).toContain("3 sets · 8 reps");
+    expect(summary).toContain('<p class="prescription-notes">Use goblet squat if needed</p>');
+    expect(workoutBlocks([strength])[0].movements[0]).toEqual({
+      exerciseId: movement.exerciseId,
+      movementName: movement.name,
+      variants: { RX: rx },
+      variantDetails: { BEGINNER: beginnerDetail },
+    });
+  });
+
+  it("disables saved-draft actions while busy", () => {
+    const markup = renderToStaticMarkup(
+      <DraftRow
+        draft={{ id: "draft-1", title: "White line", version: 2, blocks: [] }}
+        busy
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(markup).toContain('aria-label="Rename draft"');
+    expect(markup).toContain('aria-label="Publish saved draft"');
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Save title<\/button>/);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Publish snapshot<\/button>/);
+  });
 });

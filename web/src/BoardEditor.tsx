@@ -192,7 +192,7 @@ function PrescriptionSummary({ movement }: { movement: BoardMovement }) {
   const columns = [
     { key: "RX", label: "RX" },
     { key: "SCALED", label: "Scaled" },
-    ...(movement.variants?.BEGINNER ? [{ key: "BEGINNER", label: "Beginner (legacy)" }] : []),
+    ...(movement.variants?.BEGINNER || movement.variantDetails?.BEGINNER ? [{ key: "BEGINNER", label: "Beginner (legacy)" }] : []),
     { key: "RX_PLUS", label: "RX+" },
   ];
   return <dl
@@ -214,6 +214,7 @@ function PrescriptionSummary({ movement }: { movement: BoardMovement }) {
               {group.restSeconds ? ` · Rest ${group.restSeconds}s` : ""}
             </li>)}
           </ul> : targets?.length ? targets.map(configuredTargetLabel).join(" + ") : <span>Not configured</span>}
+          {detail?.notes?.trim() && <p className="prescription-notes">{detail.notes.trim()}</p>}
         </dd>
       </div>;
     })}

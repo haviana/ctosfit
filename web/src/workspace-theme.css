@@ -398,3 +398,9 @@
   margin: 0;
   padding-inline-start: var(--space-4, 16px);
 }
+
+.prescription-summary .prescription-notes {
+  margin: var(--space-1, 4px) 0 0;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+}
