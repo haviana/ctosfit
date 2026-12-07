@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createApiClient } from "./api-client";
 import { createAuthService, type AuthSession } from "./auth";
 import type { ShellView } from "./AppShell";
+import { createDraftMutationRunner, type DraftMutationCall, type DraftMutationResult } from "./draft-mutations";
 import InviteManager from "./InviteManager";
 import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks, blocksToSections, formatPayload, positive } from "./WorkoutSurfaces";
 import type { NewExercise } from "./ExerciseCreateForm";
@@ -188,6 +189,10 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
       return client.request<T>(path, init);
     },
   }), [client]);
+  const draftMutations = useMemo(
+    () => createDraftMutationRunner({ call: actions.call, onBusy: setContextBusy }),
+    [actions, setContextBusy],
+  );
   async function load() {
     if (!mounted.current) return;
     const requestId = ++requestSequence.current;
@@ -233,8 +238,9 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
   if (role === "BOX_OWNER" && view === "account") return <><OwnerMemberships actions={actions} onError={setContextError} busy={busy} setBusy={setContextBusy} />{feedback}</>;
   if (role === "COACH" || role === "BOX_OWNER") return <><div className="workspace-card">
     {view === "library" && <LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} onCreateExercise={createExercise} />}
-    {view !== "library" && <><button type="button" className="button button-outline" onClick={() => { setEditing(null); setEditorKey(key => key + 1); }}>New workout</button><ProgramSurface
+    {view !== "library" && <><button type="button" className="button button-outline" disabled={busy} onClick={() => { setEditing(null); setEditorKey(key => key + 1); }}>New workout</button><ProgramSurface
       key={editorKey}
+      busy={busy}
       initialTitle={editing?.title ?? "New workout"}
       initialVisibility={editing?.visibility ?? "BOX"}
       initialAthleteIds={editing?.assignedAthleteIds ?? []}
@@ -249,23 +255,26 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
         setLayouts(items => [...items, created]);
       }}
       onSave={async input => {
-        const assigned = await actions.call<Draft>(editing ? `/api/coaches/workouts/${editing.id}` : "/api/coaches/workouts", {
+        const blocks = workoutBlocks(input.sections);
+        const result = await draftMutations.run(call => call<Draft>(editing ? `/api/coaches/workouts/${editing.id}` : "/api/coaches/workouts", {
           method: editing ? "PUT" : "POST",
           body: JSON.stringify({
-            title: input.title, blocks: workoutBlocks(input.sections), expectedVersion: editing?.version,
+            title: input.title, blocks, expectedVersion: editing?.version,
             audience: { visibility: input.visibility, athleteIds: input.athleteIds },
           }),
-        });
+        }));
+        if (result.skipped) throw new Error("Wait for the current draft request to finish.");
         if (mounted.current) {
-          setEditing(assigned);
-          setStoredDrafts(items => [assigned, ...items.filter(item => item.id !== assigned.id)]);
-          onDraftCreated(assigned);
+          setEditing(result.value);
+          setStoredDrafts(items => [result.value, ...items.filter(item => item.id !== result.value.id)]);
+          onDraftCreated(result.value);
         }
       }}
     /></>}
-    <div className="live-list"><h4>Saved drafts and benchmark library</h4><p>Open any saved draft to edit it. Use a named draft as a benchmark copy from the editor. Publishing uses its last saved version.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" onClick={() => {
+    <section className="live-list" aria-labelledby="saved-drafts-title"><h4 id="saved-drafts-title">Saved drafts and publishing</h4><p>Open a saved draft to edit it or copy it from the benchmark menu. Publishing sends the last saved version to its assigned audience.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" disabled={busy} onClick={() => {
+      if (busy) return;
       void actions.call<Draft>(`/api/coaches/workouts/${item.id}`).then(draft => { if (mounted.current) { setEditing(draft); setEditorKey(key => key + 1); } }).catch(reason => setContextError(parseError(reason)));
-    }}>Open {item.title}</button><DraftRow draft={item} actions={actions} onError={setContextError} onBusy={setContextBusy} onPublished={load} /></div>) : <p>Save a workout to keep a draft for this box.</p>}</div>
+    }}>Open {item.title}</button><DraftRow draft={item} busy={busy} actions={actions} runMutation={draftMutations.run} onError={setContextError} onBusy={setContextBusy} onPublished={load} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section>
   </div>{feedback}</>;
   if (view === "library") return <><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />{feedback}</>;
   return <><div className="workspace-card">
@@ -323,33 +332,79 @@ function MembershipRow({ member, disabled, onDeactivate, onUpdateRole }: { membe
   return <div className="member-row"><div><strong>{member.userId}</strong><small>{member.status}</small></div>{member.status === "ACTIVE" && <><select aria-label={`Role for ${member.userId}`} value={role} onChange={event => setRole(event.target.value as Role)}>{["BOX_OWNER", "COACH", "ATHLETE"].map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select><button type="button" className="subtle-button" disabled={disabled || role === member.role} onClick={() => void onUpdateRole(member.userId, role)}>Save role</button><button type="button" className="subtle-button" disabled={disabled} onClick={() => void onDeactivate(member.userId)}>Deactivate</button></>}</div>;
 }
 
-function DraftRow({ draft, actions, onError, onBusy, onPublished }: { draft: Draft; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onPublished: () => Promise<void> }) {
+export function DraftRow({ draft, busy = false, actions, runMutation, onError, onBusy, onPublished }: {
+  draft: Draft;
+  busy?: boolean;
+  actions: { call: DraftMutationCall };
+  runMutation?: <T>(task: (call: DraftMutationCall) => Promise<T>) => Promise<DraftMutationResult<T>>;
+  onError: (value: string) => void;
+  onBusy: (value: boolean) => void;
+  onPublished: () => Promise<void>;
+}) {
   const [title, setTitle] = useState(draft.title);
   const [savedTitle, setSavedTitle] = useState(draft.title);
-  async function rename() {
-    onBusy(true); onError("");
-    try { await actions.call<Draft>(`/api/coaches/workouts/${draft.id}/title`, { method: "PUT", body: JSON.stringify({ title }) }); setSavedTitle(title.trim()); await onPublished(); }
-    catch (reason) { onError(parseError(reason)); }
-    finally { onBusy(false); }
+  useEffect(() => {
+    setTitle(draft.title);
+    setSavedTitle(draft.title);
+  }, [draft.title]);
+  const trimmed = title.trim();
+  const canRename = !busy && trimmed.length > 0 && trimmed !== savedTitle;
+  async function runWithLock<T>(task: (call: DraftMutationCall) => Promise<T>): Promise<DraftMutationResult<T>> {
+    if (runMutation) return runMutation(task);
+    if (busy) return { skipped: true };
+    onBusy(true);
+    try {
+      return { skipped: false, value: await task(actions.call) };
+    } finally {
+      onBusy(false);
+    }
+  }
+  async function rename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canRename) return;
+    onError("");
+    try {
+      const result = await runWithLock(async call => {
+        const updated = await call<Draft>(`/api/coaches/workouts/${draft.id}/title`, { method: "PUT", body: JSON.stringify({ title: trimmed }) });
+        setTitle(trimmed);
+        setSavedTitle(trimmed);
+        await onPublished();
+        return updated;
+      });
+      if (result.skipped) return;
+    } catch (reason) {
+      onError(parseError(reason));
+    }
+  }
+  async function publish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const scheduledFor = String(new FormData(event.currentTarget).get("scheduledFor"));
+    onError("");
+    try {
+      const result = await runWithLock(async call => {
+        const publication = await call<Publication>(`/api/coaches/workouts/${draft.id}/publish`, {
+          method: "POST", body: JSON.stringify({ scheduledFor }),
+        });
+        await onPublished();
+        return publication;
+      });
+      if (result.skipped) return;
+    } catch (reason) {
+      onError(parseError(reason));
+    }
   }
   return <div>
-    <form className="publish-row" onSubmit={event => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      onBusy(true);
-      onError("");
-      actions.call<Publication>(`/api/coaches/workouts/${draft.id}/publish`, {
-        method: "POST", body: JSON.stringify({ scheduledFor: String(form.get("scheduledFor")) }),
-      }).then(() => onPublished()).catch(error => onError(parseError(error))).finally(() => onBusy(false));
-    }}>
-      <label>Draft title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>
+    <form className="draft-title-row" aria-label="Rename draft" onSubmit={event => void rename(event)}>
+      <label>Draft title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} disabled={busy} /></label>
       <span>
         <small><StatusPill tone="draft">Draft v{draft.version}</StatusPill> · {draft.blocks.length} blocks</small>
-        <button className="subtle-button" type="button" disabled={!title.trim() || title.trim() === savedTitle}
-          onClick={() => void rename()}>Save title</button>
+        <button className="subtle-button" type="submit" disabled={!canRename}>Save title</button>
       </span>
-      <label>Publish date<input name="scheduledFor" type="date" required defaultValue={today()} /></label>
-      <button className="button button-lime" type="submit">Publish snapshot</button>
+    </form>
+    <form className="publish-row" aria-label="Publish saved draft" onSubmit={event => void publish(event)}>
+      <label>Publish date<input name="scheduledFor" type="date" required defaultValue={today()} disabled={busy} /></label>
+      <button className="button button-lime" type="submit" disabled={busy}>Publish snapshot</button>
     </form>
     {draft.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
   </div>;

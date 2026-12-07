@@ -11,7 +11,7 @@ import {
 import ExerciseCreateForm, { type NewExercise } from "./ExerciseCreateForm";
 import { defaultQuantityKind, parseRepScheme, prepareWodMovement, rxLoad, rxQuantity, setRepScheme, setRxLoad, setRxQuantity, setWodPattern, type QuantityKind, type WodPattern } from "./wod-model";
 
-import { workoutFormats, type WorkoutFormat, type NumberField, type MovementTarget, type VariantDetail, BlockPrescription } from "./workout-prescription";
+import { workoutFormats, type WorkoutFormat, type NumberField, type MovementTarget, type VariantDetail, BlockPrescription, targetLabel } from "./workout-prescription";
 
 type BoardEditorProps = {
   library: LibraryMovement[];
@@ -68,7 +68,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   return <div className="board-layout">
     <DndContext sensors={sensors} collisionDetection={args => { const hits = pointerWithin(args); return hits.length ? hits : closestCorners(args); }} onDragEnd={onDragEnd}>
       <section className="board-main" aria-label="Workout day">
-        <div className="board-intro"><div><p className="board-kicker">PROGRAM BUILDER / DRAFT</p><h2>Build the session.</h2><p>Structure the day, then add movements from your box library.</p></div><span className="board-section-count">{props.sections.length} {props.sections.length === 1 ? "section" : "sections"}</span></div>
+        <div className="board-intro"><div><p className="board-kicker">DRAFT</p><h2>Workout board</h2><p>Arrange sections and movements, then compare their prescriptions.</p></div><span className="board-section-count">{props.sections.length} {props.sections.length === 1 ? "section" : "sections"}</span></div>
         <div className="board-toolbar">
           <TextField label="Workout title" value={props.title} onChange={event => props.onTitle(event.target.value)} maxLength={160} />
           <SegmentedControl label="Audience" value={props.visibility} onChange={props.onVisibility}
@@ -105,7 +105,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         <div className="board-save-row">
           <label>Save layout as<input value={layoutName} onChange={event => setLayoutName(event.target.value)} maxLength={80} placeholder="Standard" /></label>
           <button type="button" className="button button-outline" onClick={() => { if (layoutName.trim()) props.onSaveLayout?.(layoutName.trim()); }}>Save layout</button>
-          <Button onClick={props.onSave} disabled={props.saving}>{props.saveLabel ?? "Save workout"}</Button>
+          <Button onClick={props.onSave} disabled={props.saving}>{props.saveLabel ?? "Save draft"}</Button>
         </div>
         {props.notice && <Toast tone={props.notice.tone}>{props.notice.message}</Toast>}
       </section>
@@ -184,6 +184,43 @@ function FormatEditor({ format, onChange }: { format: WorkoutFormat; onChange: (
   return <div className="section-card-meta">{fields.map(field => <label key={field.key}>{field.label}<input type="number" min="1" step="1" value={format[field.key] ?? ""} onChange={event => onChange({ ...format, [field.key]: event.target.value === "" ? null : Number(event.target.value) })} /></label>)}</div>;
 }
 
+function configuredTargetLabel(target: MovementTarget) {
+  return target.value.trim() ? targetLabel(target) : "Not configured";
+}
+
+function PrescriptionSummary({ movement }: { movement: BoardMovement }) {
+  const columns = [
+    { key: "RX", label: "RX" },
+    { key: "SCALED", label: "Scaled" },
+    ...(movement.variants?.BEGINNER || movement.variantDetails?.BEGINNER ? [{ key: "BEGINNER", label: "Beginner (legacy)" }] : []),
+    { key: "RX_PLUS", label: "RX+" },
+  ];
+  return <dl
+    className="prescription-summary"
+    style={{ ["--prescription-columns" as string]: String(columns.length) }}
+    aria-label={`Prescriptions for ${movement.name}`}
+  >
+    {columns.map(({ key, label }) => {
+      const detail = movement.variantDetails?.[key];
+      const targets = movement.variants?.[key];
+      return <div key={key}>
+        <dt>{label}</dt>
+        <dd>
+          {detail && detail.movementName !== movement.name && <strong>{detail.movementName}</strong>}
+          {detail?.setGroups.length ? <ul>
+            {detail.setGroups.map(group => <li key={group.id}>
+              {group.sets > 1 && `${group.sets} sets · `}
+              {group.targets.length ? group.targets.map(configuredTargetLabel).join(" + ") : "Not configured"}
+              {group.restSeconds ? ` · Rest ${group.restSeconds}s` : ""}
+            </li>)}
+          </ul> : targets?.length ? targets.map(configuredTargetLabel).join(" + ") : <span>Not configured</span>}
+          {detail?.notes?.trim() && <p className="prescription-notes">{detail.notes.trim()}</p>}
+        </dd>
+      </div>;
+    })}
+  </dl>;
+}
+
 function MovementRow({ movement, section, library, onChange, onRemove }: { movement: BoardMovement; section: BoardSection; library: LibraryMovement[]; onChange: (movement: BoardMovement) => void; onRemove: () => void }) {
   const sortable = useSortable({ id: movement.id });
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
@@ -199,6 +236,7 @@ function MovementRow({ movement, section, library, onChange, onRemove }: { movem
   }
   return <li ref={sortable.setNodeRef} style={style} className={`movement-editor ${sortable.isOver ? "is-over" : ""}`}>
     <div className="movement-row"><button type="button" className="drag-handle" aria-label={`Reorder ${movement.name}`} {...sortable.attributes} {...sortable.listeners}>::</button><strong>{movement.name}</strong><button type="button" className="text-button" onClick={onRemove}>Remove</button></div>
+    <PrescriptionSummary movement={movement} />
     {isWod && <div className="wod-movement-fields">
       {section.format === "FIND_1RM" ? <span className="wod-fixed-target">1 rep · record heaviest successful load</span>
         : section.format === "FOR_TIME" && scheme.length > 0 ? <span className="wod-fixed-target">{scheme.join("–")} reps</span>
