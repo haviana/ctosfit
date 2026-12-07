@@ -2,6 +2,7 @@ package com.ctosfit.programming.application.service
 
 import com.ctosfit.programming.application.port.out.CoachContext
 import com.ctosfit.programming.application.port.out.CurrentCoachContextProvider
+import com.ctosfit.programming.application.port.out.CurrentWorkoutViewer
 import com.ctosfit.programming.application.port.out.WorkoutDraftRepository
 import com.ctosfit.programming.application.port.out.WorkoutPublicationRepository
 import com.ctosfit.programming.domain.BlockIntent
@@ -16,6 +17,7 @@ import com.ctosfit.programming.domain.WorkoutBlockId
 import com.ctosfit.programming.domain.WorkoutDraft
 import com.ctosfit.programming.domain.WorkoutId
 import com.ctosfit.programming.domain.WorkoutPublication
+import com.ctosfit.programming.domain.WorkoutViewer
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -23,6 +25,8 @@ import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class WorkoutApplicationServiceTest {
     private val boxId = BoxId("box-1")
@@ -83,6 +87,86 @@ class WorkoutApplicationServiceTest {
         assertEquals("Edited after publication", draft.title)
     }
 
+    @Test
+    fun `draft creation and replacement support omitted preserve explicit null clear and version check`() {
+        val drafts = InMemoryDraftRepository(draft())
+        val coachContext = CurrentCoachContextProvider { CoachContext(boxId, coachId) }
+        val creator = CreateWorkoutDraftService(coachContext, drafts)
+        val editor = EditWorkoutDraftService(drafts, coachContext)
+        val monday = LocalDate.parse("2026-12-07")
+        val tuesday = LocalDate.parse("2026-12-08")
+
+        val createdDefault = creator.create("Unscheduled", emptyList())
+        assertNull(createdDefault.scheduledFor)
+
+        val createdPlanned = creator.create("Monday Strength", listOf(block("b1")), monday)
+        assertEquals(monday, createdPlanned.scheduledFor)
+        assertEquals(1, createdPlanned.version)
+
+        val preserved = editor.replace(
+            createdPlanned.id,
+            "Monday Strength Edited",
+            listOf(block("b1")),
+            expectedVersion = 1,
+            scheduledFor = null,
+            updateScheduledFor = false,
+        )
+        assertEquals(monday, preserved.scheduledFor)
+        assertEquals(2, preserved.version)
+
+        assertFailsWith<IllegalStateException> {
+            editor.replace(
+                createdPlanned.id,
+                "Stale edit",
+                listOf(block("b1")),
+                expectedVersion = 1,
+                scheduledFor = tuesday,
+                updateScheduledFor = true,
+            )
+        }
+        assertEquals(monday, drafts.draft.scheduledFor)
+
+        val moved = editor.replace(
+            createdPlanned.id,
+            "Moved",
+            listOf(block("b1")),
+            expectedVersion = 2,
+            scheduledFor = tuesday,
+            updateScheduledFor = true,
+        )
+        assertEquals(tuesday, moved.scheduledFor)
+        assertEquals(3, moved.version)
+
+        val cleared = editor.replace(
+            createdPlanned.id,
+            "Cleared",
+            listOf(block("b1")),
+            expectedVersion = 3,
+            scheduledFor = null,
+            updateScheduledFor = true,
+        )
+        assertNull(cleared.scheduledFor)
+        assertEquals(4, cleared.version)
+    }
+
+    @Test
+    fun `schedule range query validates inclusive 31 day bounds before accessing repository`() {
+        val publications = InMemoryPublicationRepository()
+        val service = GetScheduledWorkoutSnapshotsService(
+            publications,
+            CurrentWorkoutViewer { WorkoutViewer("coach-1", seesAllPrivate = true) },
+        )
+        val start = LocalDate.parse("2026-12-01")
+
+        assertFailsWith<IllegalArgumentException> { service.getRange(boxId, start, start.minusDays(1)) }
+        assertFailsWith<IllegalArgumentException> { service.getRange(boxId, start, start.plusDays(31)) }
+        assertFalse(publications.rangeQueried)
+
+        val result = service.getRange(boxId, start, start.plusDays(30))
+        assertEquals(emptyList(), result)
+        assertEquals(start to start.plusDays(30), publications.lastRangeQuery)
+    }
+
     private fun draft() = WorkoutDraft(WorkoutId("workout-1"), boxId, "Monday WOD")
 
     private fun block(id: String) = WorkoutBlock(
@@ -112,6 +196,8 @@ class WorkoutApplicationServiceTest {
 
     private class InMemoryPublicationRepository : WorkoutPublicationRepository {
         val saved = mutableListOf<WorkoutPublication>()
+        var rangeQueried = false
+        var lastRangeQuery: Pair<LocalDate, LocalDate>? = null
 
         override fun save(publication: WorkoutPublication): WorkoutPublication = publication.also(saved::add)
 
@@ -124,5 +210,15 @@ class WorkoutApplicationServiceTest {
             boxId: BoxId,
             scheduledFor: LocalDate,
         ): List<WorkoutPublication> = saved.filter { it.boxId == boxId && it.scheduledFor == scheduledFor }
+
+        override fun findByBoxAndScheduledDateRange(
+            boxId: BoxId,
+            from: LocalDate,
+            to: LocalDate,
+        ): List<WorkoutPublication> {
+            rangeQueried = true
+            lastRangeQuery = from to to
+            return saved.filter { it.boxId == boxId && !it.scheduledFor.isBefore(from) && !it.scheduledFor.isAfter(to) }
+        }
     }
 }

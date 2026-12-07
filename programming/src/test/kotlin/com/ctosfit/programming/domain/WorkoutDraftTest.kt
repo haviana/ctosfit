@@ -5,6 +5,7 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class WorkoutDraftTest {
     private val coachId = CoachId("coach-1")
@@ -115,6 +116,60 @@ class WorkoutDraftTest {
         assertEquals(listOf(MovementTarget.Repetitions(10)), movement.targetsFor(PrescriptionVariant.RX))
         assertEquals(listOf(MovementTarget.Repetitions(8)), movement.targetsFor(PrescriptionVariant.SCALED))
         assertEquals(listOf(MovementTarget.Repetitions(6)), movement.targetsFor(PrescriptionVariant.BEGINNER))
+    }
+
+    @Test
+    fun `draft planned date lifecycle preserves single version advance and publication independence`() {
+        val metcon = block("metcon", "Metcon")
+        val accessory = block("acc", "Accessory", BlockIntent.ACCESSORY)
+        val initialDate = LocalDate.parse("2026-12-07")
+        val movedDate = LocalDate.parse("2026-12-08")
+        val publishDate = LocalDate.parse("2026-12-10")
+        val replannedDate = LocalDate.parse("2026-12-12")
+
+        val draft = WorkoutDraft(
+            WorkoutId("wod-1"),
+            boxId,
+            "Monday",
+            listOf(metcon),
+            assignedAthleteIds = setOf("athlete-1"),
+            initialScheduledFor = initialDate,
+        )
+        assertEquals(initialDate, draft.scheduledFor)
+        assertEquals(1, draft.version)
+
+        draft.replaceContent("Tuesday", listOf(metcon), movedDate)
+        assertEquals(movedDate, draft.scheduledFor)
+        assertEquals(2, draft.version)
+
+        draft.rename("Tuesday WOD")
+        draft.addBlock(accessory)
+        draft.replaceBlock(accessory.id, block("acc", "Accessory 2", BlockIntent.ACCESSORY))
+        draft.moveBlock(accessory.id, 0)
+        draft.removeBlock(accessory.id)
+        val withAudience = draft.withAudience(setOf("athlete-1", "athlete-2"))
+        assertEquals(movedDate, draft.scheduledFor)
+        assertEquals(movedDate, withAudience.scheduledFor)
+        assertEquals(setOf("athlete-1", "athlete-2"), withAudience.assignedAthleteIds)
+
+        draft.replaceContent("Preserved date", listOf(metcon))
+        assertEquals(movedDate, draft.scheduledFor)
+
+        val publication = draft.publish(
+            PublicationId("pub-1"),
+            publishDate,
+            Instant.parse("2026-12-07T09:00:00Z"),
+            coachId,
+        )
+        assertEquals(publishDate, publication.scheduledFor)
+        assertEquals(movedDate, draft.scheduledFor)
+
+        draft.replaceContent("Moved later", listOf(metcon), replannedDate)
+        assertEquals(replannedDate, draft.scheduledFor)
+        assertEquals(publishDate, publication.scheduledFor)
+
+        draft.replaceContent("Cleared", listOf(metcon), null)
+        assertNull(draft.scheduledFor)
     }
 
     private fun block(

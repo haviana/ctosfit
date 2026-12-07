@@ -89,6 +89,62 @@ class PrivateTrainingServiceTest {
         assertEquals(setOf("athlete-1"), published.assignedAthleteIds)
     }
 
+    @Test
+    fun `schedule range enforces private visibility filtering and redaction identically to day lookup`() {
+        val privatePub = published(WorkoutVisibility.PRIVATE, setOf("athlete-1"))
+        val publicPub = draft().apply { addBlock(notes()) }.publish(
+            com.ctosfit.programming.domain.PublicationId("publication-2"),
+            LocalDate.parse("2026-11-25"),
+            Instant.parse("2026-11-24T09:00:00Z"),
+            coachId,
+            WorkoutVisibility.BOX,
+            emptySet(),
+        )
+        val repository = MemoryPublications().apply {
+            save(privatePub)
+            save(publicPub)
+        }
+        val from = LocalDate.parse("2026-11-24")
+        val to = LocalDate.parse("2026-11-30")
+        val assignedViewer = GetScheduledWorkoutSnapshotsService(
+            repository,
+            CurrentWorkoutViewer { WorkoutViewer("athlete-1", seesAllPrivate = false) },
+        )
+        val unassignedViewer = GetScheduledWorkoutSnapshotsService(
+            repository,
+            CurrentWorkoutViewer { WorkoutViewer("athlete-2", seesAllPrivate = false) },
+        )
+        val coachViewer = GetScheduledWorkoutSnapshotsService(
+            repository,
+            CurrentWorkoutViewer { WorkoutViewer("coach-1", seesAllPrivate = true) },
+        )
+
+        val assignedRange = assignedViewer.getRange(boxId, from, to)
+        assertEquals(listOf(privatePub.id, publicPub.id), assignedRange.map { it.id })
+        assertEquals(emptySet(), assignedRange.first().assignedAthleteIds)
+
+        val unassignedRange = unassignedViewer.getRange(boxId, from, to)
+        assertEquals(listOf(publicPub.id), unassignedRange.map { it.id })
+
+        val coachRange = coachViewer.getRange(boxId, from, to)
+        assertEquals(setOf("athlete-1"), coachRange.first().assignedAthleteIds)
+    }
+
+    @Test
+    fun `audience assignment preserves draft scheduledFor planning date`() {
+        val plannedDate = LocalDate.parse("2026-12-09")
+        val drafts = MemoryDrafts(WorkoutDraft(WorkoutId("workout-1"), boxId, "Private", initialScheduledFor = plannedDate))
+        val service = AssignWorkoutAudienceService(
+            drafts,
+            CurrentCoachContextProvider { CoachContext(boxId, coachId) },
+            BoxRoster { listOf(BoxMemberView("athlete-1", "a@box.test", "Ada", "ATHLETE")) },
+        )
+
+        val assigned = service.assign(WorkoutId("workout-1"), WorkoutAudience(WorkoutVisibility.PRIVATE, setOf("athlete-1")))
+        assertEquals(plannedDate, assigned.scheduledFor)
+        assertEquals(setOf("athlete-1"), assigned.assignedAthleteIds)
+    }
+
     private fun draft() = WorkoutDraft(WorkoutId("workout-1"), boxId, "Private")
 
     private fun notes() = WorkoutBlock(
@@ -118,6 +174,12 @@ class PrivateTrainingServiceTest {
             if (boxId == publication.boxId && publicationId == publication.id) publication else null
         override fun findByBoxAndScheduledDate(boxId: BoxId, scheduledFor: LocalDate) =
             if (boxId == publication.boxId && scheduledFor == publication.scheduledFor) listOf(publication) else emptyList()
+        override fun findByBoxAndScheduledDateRange(boxId: BoxId, from: LocalDate, to: LocalDate) =
+            if (boxId == publication.boxId && !publication.scheduledFor.isBefore(from) && !publication.scheduledFor.isAfter(to)) {
+                listOf(publication)
+            } else {
+                emptyList()
+            }
     }
 
     private class MemoryDrafts(private var draft: WorkoutDraft) : WorkoutDraftRepository {
@@ -125,7 +187,7 @@ class PrivateTrainingServiceTest {
         override fun findByBoxAndId(boxId: BoxId, workoutId: WorkoutId) =
             if (boxId == draft.boxId && workoutId == draft.id) draft.withAudience(audience.athleteIds).let {
                 if (audience.visibility == WorkoutVisibility.BOX) it else WorkoutDraft(
-                    it.id, it.boxId, it.title, it.blocks, it.version, audience.visibility, audience.athleteIds,
+                    it.id, it.boxId, it.title, it.blocks, it.version, audience.visibility, audience.athleteIds, it.scheduledFor,
                 )
             } else null
         override fun save(draft: WorkoutDraft): WorkoutDraft {
@@ -145,6 +207,8 @@ class PrivateTrainingServiceTest {
             return publication
         }
         override fun findByBoxAndId(boxId: BoxId, publicationId: com.ctosfit.programming.domain.PublicationId) = saved.find { it.id == publicationId }
-        override fun findByBoxAndScheduledDate(boxId: BoxId, scheduledFor: LocalDate) = saved.filter { it.scheduledFor == scheduledFor }
+        override fun findByBoxAndScheduledDate(boxId: BoxId, scheduledFor: LocalDate) = saved.filter { it.boxId == boxId && it.scheduledFor == scheduledFor }
+        override fun findByBoxAndScheduledDateRange(boxId: BoxId, from: LocalDate, to: LocalDate) =
+            saved.filter { it.boxId == boxId && !it.scheduledFor.isBefore(from) && !it.scheduledFor.isAfter(to) }
     }
 }

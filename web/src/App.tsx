@@ -128,7 +128,7 @@ function readRoute() {
 function RoleWorkspace({ role }: { role: "coach" | "athlete" }) {
   const [view, setView] = useState<ShellView>(role === "coach" ? "program" : "today");
   return <AppShell role={role} view={view} onView={setView}>
-    <AuthenticatedWorkspace key={role} view={view} initialRole={role === "coach" ? "COACH" : "ATHLETE"} lockRole />
+    <AuthenticatedWorkspace key={role} view={view} initialRole={role === "coach" ? "COACH" : "ATHLETE"} lockRole onNavigate={setView} />
   </AppShell>;
 }
 

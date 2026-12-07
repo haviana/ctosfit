@@ -1,5 +1,5 @@
 import { EmptyState, TextField } from "./workspace-components";
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import BoardEditor, { DayCards } from "./BoardEditor";
 import { movementReps } from "./board-model";
 import { parseRepScheme } from "./wod-model";
@@ -26,23 +26,26 @@ export function ProgramSurface({
   onSaveLayout,
   onCreateExercise,
   busy = false,
-  initialTitle = "Monday", initialVisibility = "BOX", initialAthleteIds = [], benchmarks = [],
+  initialTitle = "Monday", initialScheduledFor = "", initialVisibility = "BOX", initialAthleteIds = [], benchmarks = [], headingRef,
 }: {
   initialTitle?: string;
+  initialScheduledFor?: string;
   initialVisibility?: "BOX" | "PRIVATE";
   initialAthleteIds?: string[];
   benchmarks?: { id: string; title: string; blocks: WorkoutBlock[] }[];
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   library?: LibraryMovement[];
   initialSections?: BoardSection[];
   athletes?: AthleteOption[];
   templates?: TemplateOption[];
   busy?: boolean;
-  onSave?: (input: { title: string; sections: BoardSection[]; visibility: "BOX" | "PRIVATE"; athleteIds: string[] }) => Promise<void>;
+  onSave?: (input: { title: string; sections: BoardSection[]; visibility: "BOX" | "PRIVATE"; athleteIds: string[]; scheduledFor: string | null }) => Promise<void>;
   onSaveLayout?: (name: string, sections: BoardSection[]) => Promise<void>;
   onCreateExercise?: (input: NewExercise) => Promise<void>;
 }) {
   const [sections, setSections] = useState(() => onSave ? initialSections : readDemoBoard()?.sections ?? initialSections);
   const [title, setTitle] = useState(() => onSave ? initialTitle : readDemoBoard()?.title ?? initialTitle);
+  const [scheduledFor, setScheduledFor] = useState(() => initialScheduledFor);
   const [visibility, setVisibility] = useState<"BOX" | "PRIVATE">(() => onSave ? initialVisibility : readDemoBoard()?.visibility ?? initialVisibility);
   const [assigned, setAssigned] = useState<string[]>(() => onSave ? initialAthleteIds : readDemoBoard()?.athleteIds ?? initialAthleteIds);
   const [notice, setNotice] = useState<{ message: string; tone?: "status" | "error" }>();
@@ -53,7 +56,7 @@ export function ProgramSurface({
     setSaving(true);
     setNotice(undefined);
     try {
-      if (onSave) await onSave({ title, sections, visibility, athleteIds: assigned });
+      if (onSave) await onSave({ title, sections, visibility, athleteIds: assigned, scheduledFor: scheduledFor || null });
       else saveDemoBoard({ title, sections, visibility, athleteIds: assigned });
       setNotice({ message: onSave ? "Draft saved to your box." : "Demo board saved in this browser. Box workouts use a separate editor after sign-in." });
     } catch (error) {
@@ -69,6 +72,9 @@ export function ProgramSurface({
     onChange={setSections}
     title={title}
     onTitle={setTitle}
+    scheduledFor={onSave ? scheduledFor : undefined}
+    onScheduledFor={onSave ? setScheduledFor : undefined}
+    headingRef={headingRef}
     visibility={visibility}
     onVisibility={setVisibility}
     athletes={athletes}

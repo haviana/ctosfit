@@ -1,5 +1,5 @@
 import { Button, EmptyState, ScoreField, SegmentedControl, StatusPill, TextField, Toast } from "./workspace-components";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import {
   DndContext, KeyboardSensor, PointerSensor, TouchSensor, closestCorners, pointerWithin, useDraggable, useSensor, useSensors, type DragEndEvent,
 } from "@dnd-kit/core";
@@ -19,6 +19,9 @@ type BoardEditorProps = {
   onChange: (sections: BoardSection[]) => void;
   title: string;
   onTitle: (title: string) => void;
+  scheduledFor?: string;
+  onScheduledFor?: (date: string) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   visibility: "BOX" | "PRIVATE";
   onVisibility: (visibility: "BOX" | "PRIVATE") => void;
   athletes?: { userId: string; label: string }[];
@@ -68,9 +71,19 @@ export default function BoardEditor(props: BoardEditorProps) {
   return <div className="board-layout">
     <DndContext sensors={sensors} collisionDetection={args => { const hits = pointerWithin(args); return hits.length ? hits : closestCorners(args); }} onDragEnd={onDragEnd}>
       <section className="board-main" aria-label="Workout day">
-        <div className="board-intro"><div><p className="board-kicker">DRAFT</p><h2>Workout board</h2><p>Arrange sections and movements, then compare their prescriptions.</p></div><span className="board-section-count">{props.sections.length} {props.sections.length === 1 ? "section" : "sections"}</span></div>
+        <div className="board-intro"><div><p className="board-kicker">DRAFT</p><h2 ref={props.headingRef} tabIndex={-1}>Workout board</h2><p>Arrange sections and movements, then compare their prescriptions.</p></div><span className="board-section-count">{props.sections.length} {props.sections.length === 1 ? "section" : "sections"}</span></div>
         <div className="board-toolbar">
           <TextField label="Workout title" value={props.title} onChange={event => props.onTitle(event.target.value)} maxLength={160} />
+          {props.onScheduledFor && (
+            <label>
+              Planned date
+              <input
+                type="date"
+                value={props.scheduledFor ?? ""}
+                onChange={event => props.onScheduledFor?.(event.target.value)}
+              />
+            </label>
+          )}
           <SegmentedControl label="Audience" value={props.visibility} onChange={props.onVisibility}
             options={[{ value: "BOX", label: "Whole box" }, { value: "PRIVATE", label: "Private training" }]} />
           {props.templates && props.templates.length > 0 && <label>Day layout

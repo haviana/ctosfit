@@ -8,6 +8,7 @@ import com.ctosfit.programming.domain.WorkoutBlock
 import com.ctosfit.programming.domain.WorkoutBlockId
 import com.ctosfit.programming.domain.WorkoutDraft
 import com.ctosfit.programming.domain.WorkoutId
+import java.time.LocalDate
 
 class WorkoutDraftNotFoundException : RuntimeException("Workout draft was not found")
 
@@ -16,10 +17,17 @@ class EditWorkoutDraftService(
     private val currentCoachContextProvider: CurrentCoachContextProvider,
     private val exerciseCatalog: WorkoutExerciseCatalog = WorkoutExerciseCatalog {},
 ) : EditWorkoutDraft {
-    override fun replace(workoutId: WorkoutId, title: String, blocks: List<WorkoutBlock>, expectedVersion: Int?): WorkoutDraft =
+    override fun replace(
+        workoutId: WorkoutId,
+        title: String,
+        blocks: List<WorkoutBlock>,
+        expectedVersion: Int?,
+        scheduledFor: LocalDate?,
+        updateScheduledFor: Boolean,
+    ): WorkoutDraft =
         mutate(workoutId) { draft ->
             check(expectedVersion == null || draft.version == expectedVersion) { "A newer workout draft version already exists" }
-            draft.replaceContent(title, blocks)
+            draft.replaceContent(title, blocks, if (updateScheduledFor) scheduledFor else draft.scheduledFor)
         }
 
     override fun rename(workoutId: WorkoutId, title: String): WorkoutDraft = mutate(workoutId) { it.rename(title) }

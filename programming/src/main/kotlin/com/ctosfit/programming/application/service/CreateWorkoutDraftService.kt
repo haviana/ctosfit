@@ -7,6 +7,7 @@ import com.ctosfit.programming.application.port.out.WorkoutDraftRepository
 import com.ctosfit.programming.domain.WorkoutBlock
 import com.ctosfit.programming.domain.WorkoutDraft
 import com.ctosfit.programming.domain.WorkoutId
+import java.time.LocalDate
 import java.util.UUID
 
 class CreateWorkoutDraftService(
@@ -14,7 +15,10 @@ class CreateWorkoutDraftService(
     private val workoutDraftRepository: WorkoutDraftRepository,
     private val exerciseCatalog: WorkoutExerciseCatalog = WorkoutExerciseCatalog {},
 ) : CreateWorkoutDraft {
-    override fun create(title: String, initialBlocks: List<WorkoutBlock>): WorkoutDraft {
+    override fun create(title: String, initialBlocks: List<WorkoutBlock>): WorkoutDraft =
+        create(title, initialBlocks, null)
+
+    override fun create(title: String, initialBlocks: List<WorkoutBlock>, scheduledFor: LocalDate?): WorkoutDraft {
         val context = currentCoachContextProvider.currentCoachContext()
         exerciseCatalog.validate(initialBlocks)
         return workoutDraftRepository.save(
@@ -23,6 +27,7 @@ class CreateWorkoutDraftService(
                 boxId = context.boxId,
                 title = title,
                 initialBlocks = initialBlocks,
+                initialScheduledFor = scheduledFor,
             ),
         )
     }

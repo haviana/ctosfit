@@ -12,18 +12,18 @@ import { readDemoBoard } from "./demo-board";
 import {
   BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock, type WorkoutFormat,
 } from "./workout-prescription";
+import WeekCalendar from "./WeekCalendar";
+import { localIsoDate, sampleDemoWeek, shiftWeek, weekDays, weekStart } from "./week-model";
 
 type Exercise = { id: string; name: string; category: string; equipment: string[]; defaultMeasure?: string | null };
 type DayLayout = { id: string; name: string; sections: { name: string; format: WorkoutFormat | null; timeCapSeconds: number | null; timeSlot: string | null }[] };
 type BoxAthlete = { userId: string; email: string | null; displayName: string | null; role: string };
-type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[]; visibility?: "BOX" | "PRIVATE"; assignedAthleteIds?: string[] };
-type Publication = { id: string; title: string; workoutId: string; version: number; scheduledFor: string; publishedAt: string; blocks: WorkoutBlock[]; visibility?: string };
+type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[]; visibility?: "BOX" | "PRIVATE"; assignedAthleteIds?: string[]; scheduledFor?: string | null };
+type Publication = { id: string; title: string; workoutId: string; version: number; scheduledFor: string; publishedAt: string; blocks: WorkoutBlock[]; visibility?: string; assignedAthleteIds?: string[] };
 type Result = { id: string; publicationId: string; metricId: string; prescriptionId: string; submittedAt: string; score: { type: string; amount?: number; unit?: string; elapsedSeconds?: number; timeOutcome?: string; reps?: number; rounds?: number; additionalReps?: number; calories?: number; completionStatus?: string } };
 type Best = { metricId: string; prescriptionId: string; resultId: string; achievedAt: string; score: Result["score"] };
 type Membership = { id: string; userId: string; boxId: string; role: Role; status: "ACTIVE" | "INACTIVE" };
 export type Role = "BOX_OWNER" | "COACH" | "ATHLETE";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 function parseError(error: unknown) { return error instanceof Error ? error.message : "Something went wrong."; }
 
@@ -46,7 +46,9 @@ function layoutToTemplate(layout: DayLayout): { id: string; name: string; sectio
   };
 }
 
-export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole = false, view = "account" }: { initialRole?: Role; lockRole?: boolean; view?: ShellView }) {
+export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole = false, view = "account", onNavigate }: {
+  initialRole?: Role; lockRole?: boolean; view?: ShellView; onNavigate?: (view: ShellView) => void;
+}) {
   const auth = useMemo(() => createAuthService(), []);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [error, setError] = useState("");
@@ -128,6 +130,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   }
   if (!session && view === "library") return <LibrarySurface />;
   if (!session && view === "program") return <ProgramSurface />;
+  if (!session && view === "week") return <DemoWeekSurface onOpenStudio={() => onNavigate?.("program")} />;
 
   if (!session) return <section className="connected-section" id="member-workspace" aria-label="Member workspace">
     {error && <Toast tone="error">{error}</Toast>}
@@ -147,36 +150,100 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       ? <div className="connected-card"><h3>Select your box</h3><p>Enter a box ID above. Your active membership determines which actions the API allows in this workspace.</p></div>
       : <div className="connected-onboarding"><div><p className="demo-overline">GET STARTED</p><h3>Create your box</h3><p>Creating a box makes your signed-in account its first owner. Coaches and athletes can instead enter an existing box ID supplied by an owner.</p></div><form className="workspace-form" onSubmit={event => void createBox(event)}><label>Box name<input name="boxName" required maxLength={120} /></label><label>Time zone<input name="timeZone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} /></label><button className="button button-dark" disabled={busy}>Create box</button></form></div>)}
     {session.user && (session.user.roles.includes("BOX_OWNER") || session.user.roles.includes("COACH")) && <InviteManager apiUrl={auth.apiUrl} accessToken={session.accessToken} roles={session.user.roles} />}
-    {boxId && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}:${view}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={selectedRole} view={view} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
+    {boxId && <Workspace key={`${session.expiresAt}:${boxId}:${selectedRole}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={selectedRole} view={view} onNavigate={onNavigate} onUnauthorized={invalidateSession} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
     {error && <Toast tone="error">{error}</Toast>}
   </section>;
 }
 
-function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraftCreated }: {
-  apiUrl: string; session: AuthSession; boxId: string; role: Role; view: ShellView;
+function DemoWeekSurface({ onOpenStudio }: { onOpenStudio: () => void }) {
+  const [todayIso] = useState(() => localIsoDate());
+  const demo = useMemo(() => sampleDemoWeek(todayIso), [todayIso]);
+  const [weekStartIso, setWeekStartIso] = useState(demo.weekStartIso);
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+
+  return <section className="connected-section" id="member-workspace" aria-label="Demo weekly calendar">
+    <WeekCalendar
+      weekStartIso={weekStartIso}
+      todayIso={todayIso}
+      selectedDate={selectedDate}
+      onSelectDate={setSelectedDate}
+      onShiftWeek={delta => {
+        const nextStart = shiftWeek(weekStartIso, delta);
+        setWeekStartIso(nextStart);
+        setSelectedDate(nextStart);
+      }}
+      onJumpToday={() => {
+        setWeekStartIso(demo.weekStartIso);
+        setSelectedDate(todayIso);
+      }}
+      drafts={demo.drafts}
+      publications={demo.publications}
+      demo
+      onOpenEmptyDay={onOpenStudio}
+      onOpenDraft={onOpenStudio}
+      onOpenPublication={onOpenStudio}
+    />
+  </section>;
+}
+
+function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthorized, onDraftCreated }: {
+  apiUrl: string; session: AuthSession; boxId: string; role: Role; view: ShellView; onNavigate?: (view: ShellView) => void;
   onUnauthorized: () => void; drafts: Draft[]; onDraftCreated: (draft: Draft) => void;
 }) {
+  const [todayIso] = useState(() => localIsoDate());
   const [drafts, setStoredDrafts] = useState<Draft[]>([]);
   const [editing, setEditing] = useState<Draft | null>(null);
+  const [studioDate, setStudioDate] = useState("");
+  const [studioContextNote, setStudioContextNote] = useState("");
   const [editorKey, setEditorKey] = useState(0);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [layouts, setLayouts] = useState<DayLayout[]>([]);
   const [athletes, setAthletes] = useState<BoxAthlete[]>([]);
   const [error, onError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [coachSubView, setCoachSubView] = useState<"program" | "week">("program");
+  const [weekStartIso, setWeekStartIso] = useState(() => weekStart(todayIso));
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(todayIso);
+  const [weekPublications, setWeekPublications] = useState<Publication[]>([]);
+  const [weekLoading, setWeekLoading] = useState(false);
+  const [weekError, setWeekError] = useState("");
   const [schedule, setSchedule] = useState<Publication[]>([]);
   const [history, setHistory] = useState<Result[]>([]);
   const [bests, setBests] = useState<Best[]>([]);
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(todayIso);
   const currentDate = useRef(date);
   const [selectedPublication, setSelectedPublication] = useState("");
   const requestSequence = useRef(0);
+  const weekScheduleSequence = useRef(0);
+  const openDraftSequence = useRef(0);
+  const studioHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const shouldFocusStudio = useRef(false);
   const mounted = useRef(true);
+  const isCoachRole = role === "COACH" || role === "BOX_OWNER";
+  const effectiveCoachView: "program" | "week" | "library" | "account" =
+    role === "BOX_OWNER" && view === "account"
+      ? "account"
+      : view === "library"
+        ? "library"
+        : onNavigate
+          ? (view === "week" ? "week" : "program")
+          : coachSubView;
   const currentPublication = schedule.find(item => item.id === selectedPublication) ?? schedule[0];
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; requestSequence.current += 1; };
+    return () => {
+      mounted.current = false;
+      requestSequence.current += 1;
+      weekScheduleSequence.current += 1;
+      openDraftSequence.current += 1;
+    };
   }, []);
+  useEffect(() => {
+    if (effectiveCoachView === "program" && shouldFocusStudio.current) {
+      shouldFocusStudio.current = false;
+      studioHeadingRef.current?.focus();
+    }
+  }, [effectiveCoachView, editorKey]);
   const setContextError = useCallback((value: string) => { if (mounted.current) onError(value); }, [onError]);
   const setContextBusy = useCallback((value: boolean) => { if (mounted.current) setBusy(value); }, [setBusy]);
   const client = useMemo(() => createApiClient({
@@ -229,19 +296,122 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
       if (mounted.current && requestId === requestSequence.current) setContextBusy(false);
     }
   }
-  useEffect(() => { void load(); }, [role, boxId, date, view]);
+  const loadWeekSchedule = useCallback(async (targetWeekStart: string) => {
+    if (!mounted.current || !isCoachRole) return;
+    const seq = ++weekScheduleSequence.current;
+    const weekEnd = weekDays(targetWeekStart)[6];
+    setWeekLoading(true);
+    setWeekError("");
+    try {
+      const loaded = await actions.call<Publication[]>(
+        `/api/coaches/schedule?from=${encodeURIComponent(targetWeekStart)}&to=${encodeURIComponent(weekEnd)}`,
+      );
+      if (mounted.current && seq === weekScheduleSequence.current) {
+        setWeekPublications(loaded);
+      }
+    } catch (reason) {
+      if (mounted.current && seq === weekScheduleSequence.current) {
+        setWeekError(parseError(reason));
+      }
+    } finally {
+      if (mounted.current && seq === weekScheduleSequence.current) {
+        setWeekLoading(false);
+      }
+    }
+  }, [actions, isCoachRole]);
+  const refreshAllCoach = useCallback(async () => {
+    await Promise.all([load(), loadWeekSchedule(weekStartIso)]);
+  }, [weekStartIso, loadWeekSchedule]);
+  const athleteViewKey = isCoachRole ? "coach" : view;
+  useEffect(() => { void load(); }, [role, boxId, date, athleteViewKey]);
+  useEffect(() => {
+    if (isCoachRole) void loadWeekSchedule(weekStartIso);
+  }, [isCoachRole, boxId, weekStartIso, loadWeekSchedule]);
+  function goToProgram() {
+    if (onNavigate) onNavigate("program");
+    else setCoachSubView("program");
+  }
+  function openEmptyDay(day: string) {
+    openDraftSequence.current += 1;
+    setEditing(null);
+    setStudioDate(day);
+    setStudioContextNote("");
+    setEditorKey(key => key + 1);
+    shouldFocusStudio.current = true;
+    goToProgram();
+  }
+  async function openDraftById(draftId: string, fallbackDate: string, note: string, preserveDraftDate: boolean) {
+    if (busy) return;
+    const seq = ++openDraftSequence.current;
+    setContextError("");
+    setContextBusy(true);
+    try {
+      const draft = await actions.call<Draft>(`/api/coaches/workouts/${encodeURIComponent(draftId)}`);
+      if (!mounted.current || seq !== openDraftSequence.current) return;
+      setEditing(draft);
+      setStudioDate(preserveDraftDate ? (draft.scheduledFor ?? "") : (draft.scheduledFor ?? fallbackDate));
+      setStudioContextNote(note);
+      setEditorKey(key => key + 1);
+      shouldFocusStudio.current = true;
+      goToProgram();
+    } catch (reason) {
+      if (mounted.current && seq === openDraftSequence.current) setContextError(parseError(reason));
+    } finally {
+      if (mounted.current && seq === openDraftSequence.current) setContextBusy(false);
+    }
+  }
   async function createExercise(input: NewExercise) {
     const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
     if (mounted.current) setExercises(items => [...items, created].sort((a, b) => a.name.localeCompare(b.name)));
   }
   const feedback = error && <Toast tone="error">{error}</Toast>;
   if (role === "BOX_OWNER" && view === "account") return <><OwnerMemberships actions={actions} onError={setContextError} busy={busy} setBusy={setContextBusy} />{feedback}</>;
-  if (role === "COACH" || role === "BOX_OWNER") return <><div className="workspace-card">
-    {view === "library" && <LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} onCreateExercise={createExercise} />}
-    {view !== "library" && <><button type="button" className="button button-outline" disabled={busy} onClick={() => { setEditing(null); setEditorKey(key => key + 1); }}>New workout</button><ProgramSurface
+  if (isCoachRole) return <><div className="workspace-card">
+    {!onNavigate && effectiveCoachView !== "library" && (
+      <div className="coach-subnav" role="navigation" aria-label="Coach views">
+        <Button variant={effectiveCoachView === "program" ? "primary" : "outline"} onClick={() => setCoachSubView("program")}>Program studio</Button>
+        <Button variant={effectiveCoachView === "week" ? "primary" : "outline"} onClick={() => setCoachSubView("week")}>Week calendar</Button>
+      </div>
+    )}
+    {effectiveCoachView === "library" && <LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} onCreateExercise={createExercise} />}
+    {effectiveCoachView === "week" && (
+      <WeekCalendar
+        weekStartIso={weekStartIso}
+        todayIso={todayIso}
+        selectedDate={selectedCalendarDate}
+        onSelectDate={setSelectedCalendarDate}
+        onShiftWeek={delta => {
+          const nextStart = shiftWeek(weekStartIso, delta);
+          setWeekStartIso(nextStart);
+          setSelectedCalendarDate(nextStart);
+        }}
+        onJumpToday={() => {
+          setWeekStartIso(weekStart(todayIso));
+          setSelectedCalendarDate(todayIso);
+        }}
+        drafts={drafts}
+        publications={weekPublications}
+        loading={weekLoading}
+        error={weekError}
+        busy={busy}
+        onOpenEmptyDay={openEmptyDay}
+        onOpenDraft={(draftId, day) => void openDraftById(draftId, day, "", false)}
+        onOpenPublication={publication => void openDraftById(
+          publication.workoutId,
+          "",
+          `Editing source draft for Published v${publication.version} (${publication.scheduledFor}). Saving changes does not alter that published snapshot.`,
+          true,
+        )}
+      />
+    )}
+    {effectiveCoachView === "program" && <><button type="button" className="button button-outline" disabled={busy} onClick={() => { openDraftSequence.current += 1; setEditing(null); setStudioDate(""); setStudioContextNote(""); setEditorKey(key => key + 1); }}>New workout</button>
+    {studioContextNote && <p className="board-notice board-context-note">{studioContextNote}</p>}
+    <ProgramSurface
       key={editorKey}
       busy={busy}
+      headingRef={studioHeadingRef}
       initialTitle={editing?.title ?? "New workout"}
+      initialScheduledFor={studioDate}
       initialVisibility={editing?.visibility ?? "BOX"}
       initialAthleteIds={editing?.assignedAthleteIds ?? []}
       benchmarks={drafts}
@@ -260,21 +430,20 @@ function Workspace({ apiUrl, session, boxId, role, view, onUnauthorized, onDraft
           method: editing ? "PUT" : "POST",
           body: JSON.stringify({
             title: input.title, blocks, expectedVersion: editing?.version,
+            scheduledFor: input.scheduledFor,
             audience: { visibility: input.visibility, athleteIds: input.athleteIds },
           }),
         }));
         if (result.skipped) throw new Error("Wait for the current draft request to finish.");
         if (mounted.current) {
           setEditing(result.value);
+          setStudioDate(result.value.scheduledFor ?? "");
           setStoredDrafts(items => [result.value, ...items.filter(item => item.id !== result.value.id)]);
           onDraftCreated(result.value);
         }
       }}
-    /></>}
-    <section className="live-list" aria-labelledby="saved-drafts-title"><h4 id="saved-drafts-title">Saved drafts and publishing</h4><p>Open a saved draft to edit it or copy it from the benchmark menu. Publishing sends the last saved version to its assigned audience.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" disabled={busy} onClick={() => {
-      if (busy) return;
-      void actions.call<Draft>(`/api/coaches/workouts/${item.id}`).then(draft => { if (mounted.current) { setEditing(draft); setEditorKey(key => key + 1); } }).catch(reason => setContextError(parseError(reason)));
-    }}>Open {item.title}</button><DraftRow draft={item} busy={busy} actions={actions} runMutation={draftMutations.run} onError={setContextError} onBusy={setContextBusy} onPublished={load} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section>
+    />
+    <section className="live-list" aria-labelledby="saved-drafts-title"><h4 id="saved-drafts-title">Saved drafts and publishing</h4><p>Open a saved draft to edit it or copy it from the benchmark menu. Publishing sends the last saved version to its assigned audience.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" disabled={busy} onClick={() => void openDraftById(item.id, "", "", true)}>Open {item.title}</button><DraftRow draft={item} busy={busy} actions={actions} runMutation={draftMutations.run} onError={setContextError} onBusy={setContextBusy} onPublished={refreshAllCoach} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section></>}
   </div>{feedback}</>;
   if (view === "library") return <><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />{feedback}</>;
   return <><div className="workspace-card">
@@ -403,7 +572,7 @@ export function DraftRow({ draft, busy = false, actions, runMutation, onError, o
       </span>
     </form>
     <form className="publish-row" aria-label="Publish saved draft" onSubmit={event => void publish(event)}>
-      <label>Publish date<input name="scheduledFor" type="date" required defaultValue={today()} disabled={busy} /></label>
+      <label>Publish date<input key={draft.scheduledFor ?? "none"} name="scheduledFor" type="date" required defaultValue={draft.scheduledFor ?? localIsoDate()} disabled={busy} /></label>
       <button className="button button-lime" type="submit" disabled={busy}>Publish snapshot</button>
     </form>
     {draft.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}

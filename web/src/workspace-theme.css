@@ -404,3 +404,268 @@
   font-size: var(--text-xs, 0.75rem);
   color: var(--muted);
 }
+
+.coach-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  margin-bottom: var(--space-3, 12px);
+}
+
+.week-calendar {
+  display: grid;
+  gap: var(--space-4, 16px);
+}
+
+.week-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3, 12px);
+}
+
+.week-head h2 {
+  margin: 4px 0 0;
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+}
+
+.week-head-tools {
+  display: grid;
+  gap: var(--space-2, 8px);
+  justify-items: end;
+}
+
+.week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+}
+
+.week-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+.week-status {
+  margin: 0;
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--muted);
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2, 8px);
+}
+
+.week-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  min-height: 152px;
+  padding: var(--space-3, 12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.week-day:hover {
+  border-color: var(--accent, #557a2c);
+}
+
+.week-day:focus-visible {
+  outline: 2px solid var(--accent, #557a2c);
+  outline-offset: 2px;
+}
+
+.week-day.is-today {
+  border-top: 3px solid var(--accent, #557a2c);
+}
+
+.week-day.is-selected {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.week-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.week-day-head strong {
+  font-size: var(--text-lg, 1.125rem);
+}
+
+.week-day-head span {
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+}
+
+.week-today-badge {
+  margin-inline-start: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent, #557a2c);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.week-day-sessions {
+  display: grid;
+  gap: 6px;
+}
+
+.week-empty {
+  margin: 0;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+}
+
+.week-session {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--paper, #f8faf6);
+  overflow-wrap: anywhere;
+}
+
+.week-session-published {
+  border-inline-start: 3px solid var(--live, #2e6b34);
+}
+
+.week-session-draft {
+  border-style: dashed;
+}
+
+.week-session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+}
+
+.week-session-title {
+  font-size: var(--text-sm, 0.875rem);
+  line-height: 1.25;
+}
+
+.week-session-note,
+.week-session-blocks {
+  margin: 0;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.week-day-detail,
+.week-unscheduled {
+  display: grid;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+}
+
+.week-day-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.week-day-detail-head h3,
+.week-unscheduled-head h3 {
+  margin: 2px 0 0;
+}
+
+.week-detail-empty-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+
+.week-detail-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.week-detail-list,
+.week-unscheduled-list {
+  display: grid;
+  gap: var(--space-2, 8px);
+}
+
+.week-session-card,
+.week-unscheduled-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  padding: var(--space-3, 12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+
+.week-session-card-head {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.week-session-card-head h4 {
+  margin: 0;
+}
+
+.week-session-card-draft {
+  border-style: dashed;
+}
+
+@media (max-width: 1100px) {
+  .week-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .week-head-tools {
+    justify-items: start;
+  }
+}
+
+@media (max-width: 800px) {
+  .week-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .week-grid {
+    grid-template-columns: 1fr;
+  }
+}

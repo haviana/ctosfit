@@ -12,4 +12,6 @@ interface WorkoutPublicationRepository {
     fun findByBoxAndId(boxId: BoxId, publicationId: PublicationId): WorkoutPublication?
 
     fun findByBoxAndScheduledDate(boxId: BoxId, scheduledFor: LocalDate): List<WorkoutPublication>
+
+    fun findByBoxAndScheduledDateRange(boxId: BoxId, from: LocalDate, to: LocalDate): List<WorkoutPublication>
 }
