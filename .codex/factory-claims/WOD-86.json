@@ -7,5 +7,8 @@
   "runId": "factory-WOD-86-2026-12-05T11:12:17.577Z",
   "implementer": "codex",
   "claimedAt": "2026-12-05T11:12:17.577Z",
-  "pullRequestNumber": 49
+  "pullRequestNumber": 49,
+  "completedAt": "2026-12-07T15:37:18.570Z",
+  "completedStatusId": "10001",
+  "completedPullRequestNumber": 49
 }
