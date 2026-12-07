@@ -25,6 +25,17 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Box' }
         '400': { description: Invalid box name or time zone }
+  /api/boxes/current:
+    get:
+      summary: Read the selected box profile
+      parameters: [{ $ref: '#/components/parameters/SelectedBox' }]
+      responses:
+        '200':
+          description: Selected box profile including IANA timeZone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Box' }
+        '403': { description: Active membership required }
   /api/box-owner/memberships:
     get:
       summary: List memberships in the authenticated owner's selected box
@@ -361,7 +372,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/WorkoutPublication' }
-        '400': { description: Missing, mixed, blank, invalid, reversed, or >31-day date range }
+        '400': { description: "Missing, mixed, blank, invalid, reversed, or >31-day date range" }
   /api/athletes/workouts:
     get:
       summary: List published workouts for a box-local date
@@ -547,7 +558,7 @@ components:
         kind: { type: string, enum: [NOTES, REST, AMRAP, EMOM, FOR_TIME, FIND_1RM, TABATA, INTERVALS, ROUNDS_AND_REPS, SETS_AND_REPS, CHIPPER] }
         durationSeconds: { type: integer, minimum: 1 }
         restBetweenRoundsSeconds: { type: [integer, 'null'], minimum: 1, maximum: 86400, description: Rest after each completed AMRAP round. }
-        repScheme: { type: array, maxItems: 100, items: { type: integer, minimum: 1 }, description: Shared ordered rep ladder for a For Time section, such as [21, 15, 9]. }
+        repScheme: { type: array, maxItems: 100, items: { type: integer, minimum: 1 }, description: "Shared ordered rep ladder for a For Time section, such as [21, 15, 9]." }
         intervalSeconds: { type: integer, minimum: 1 }
         intervalCount: { type: integer, minimum: 1 }
         workSeconds: { type: integer, minimum: 1 }

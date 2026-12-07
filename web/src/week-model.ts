@@ -66,6 +66,42 @@ export function localIsoDate(now = new Date(), timeZone?: string): string {
   return `${year}-${month}-${day}`;
 }
 
+export function safeLocalIsoDate(now = new Date(), timeZone?: string): string {
+  if (timeZone) {
+    try {
+      return localIsoDate(now, timeZone);
+    } catch {
+      // Ignore invalid or unsupported time zones and fall back to browser local date.
+    }
+  }
+  return localIsoDate(now);
+}
+
+export function subscribeLocalDayChange(
+  timeZone: string | undefined,
+  onChange: (isoDate: string) => void,
+  intervalMs = 30_000,
+): () => void {
+  let lastDate = safeLocalIsoDate(new Date(), timeZone);
+  const check = () => {
+    const nextDate = safeLocalIsoDate(new Date(), timeZone);
+    if (nextDate !== lastDate) {
+      lastDate = nextDate;
+      onChange(nextDate);
+    }
+  };
+  const timer = globalThis.setInterval(check, intervalMs);
+  const hasWindow = typeof window !== "undefined";
+  const hasDocument = typeof document !== "undefined";
+  if (hasWindow) window.addEventListener("focus", check);
+  if (hasDocument) document.addEventListener("visibilitychange", check);
+  return () => {
+    globalThis.clearInterval(timer);
+    if (hasWindow) window.removeEventListener("focus", check);
+    if (hasDocument) document.removeEventListener("visibilitychange", check);
+  };
+}
+
 function parseIsoDateUtc(isoDate: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
   if (!match) {

@@ -412,6 +412,10 @@
   margin-bottom: var(--space-3, 12px);
 }
 
+.coach-panel[hidden] {
+  display: none !important;
+}
+
 .week-calendar {
   display: grid;
   gap: var(--space-4, 16px);

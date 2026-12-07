@@ -1059,6 +1059,50 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
         assertEquals(false, draftContent(draftId).contains("scheduledFor"))
     }
 
+    @Test
+    fun `current box profile returns box time zone only to active box members`() {
+        jdbcTemplate.update("UPDATE boxes SET time_zone = ? WHERE id = ?", "Europe/Lisbon", BOX_A)
+        jdbcTemplate.update("UPDATE boxes SET time_zone = ? WHERE id = ?", "America/Los_Angeles", BOX_B)
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(owner(OWNER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(BOX_A.toString()))
+            .andExpect(jsonPath("$.name").value("North"))
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(athlete(ATHLETE_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_B.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(BOX_B.toString()))
+            .andExpect(jsonPath("$.timeZone").value("America/Los_Angeles"))
+
+        mockMvc.perform(get("/api/boxes/current"))
+            .andExpect(status().isUnauthorized)
+        mockMvc.perform(get("/api/boxes/current").with(coach(COACH_A)))
+            .andExpect(status().isBadRequest)
+        mockMvc.perform(get("/api/boxes/current").with(coach(COACH_A)).header(BOX_HEADER, "not-a-uuid"))
+            .andExpect(status().isBadRequest)
+        mockMvc.perform(get("/api/boxes/current").with(coach(COACH_A)).header(BOX_HEADER, BOX_B.toString()))
+            .andExpect(status().isForbidden)
+        mockMvc.perform(get("/api/boxes/current").with(coach(INACTIVE_MEMBER)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isForbidden)
+    }
+
     private fun createExercise(userId: String, boxId: UUID, name: String): String {
         val body = mockMvc.perform(
             post("/api/coaches/exercises")

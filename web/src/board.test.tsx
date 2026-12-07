@@ -355,5 +355,17 @@ describe("board editor", () => {
       />,
     );
     expect(plannedRow).toMatch(/<input(?=[^>]*name="scheduledFor")(?=[^>]*value="2026-12-10")[^>]*>/);
+
+    const boxTodayFallbackRow = renderToStaticMarkup(
+      <DraftRow
+        draft={{ id: "draft-10", title: "Unscheduled", version: 1, blocks: [], scheduledFor: null }}
+        defaultPublishDate="2026-12-07"
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(boxTodayFallbackRow).toMatch(/<input(?=[^>]*name="scheduledFor")(?=[^>]*value="2026-12-07")[^>]*>/);
   });
 });

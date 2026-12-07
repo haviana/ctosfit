@@ -1,12 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import WeekCalendar from "./WeekCalendar";
 import {
   buildWeekCalendar,
   formatWeekRange,
   localIsoDate,
+  safeLocalIsoDate,
   sampleDemoWeek,
   shiftWeek,
+  subscribeLocalDayChange,
   weekDays,
   weekStart,
 } from "./week-model";
@@ -37,6 +39,28 @@ describe("week-model date arithmetic and calendar mapping", () => {
     const beforeUtcMidnight = new Date("2026-12-07T23:30:00Z");
     expect(localIsoDate(beforeUtcMidnight, "UTC")).toBe("2026-12-07");
     expect(localIsoDate(beforeUtcMidnight, "Pacific/Auckland")).toBe("2026-12-08");
+
+    // Coach in America/Los_Angeles viewing Europe/Lisbon box on Sunday 2026-12-06 evening LA / Monday 2026-12-07 Lisbon
+    const mondayBoundary = new Date("2026-12-07T01:00:00Z");
+    expect(localIsoDate(mondayBoundary, "America/Los_Angeles")).toBe("2026-12-06");
+    expect(safeLocalIsoDate(mondayBoundary, "Europe/Lisbon")).toBe("2026-12-07");
+    expect(weekStart(localIsoDate(mondayBoundary, "America/Los_Angeles"))).toBe("2026-11-30");
+    expect(weekStart(safeLocalIsoDate(mondayBoundary, "Europe/Lisbon"))).toBe("2026-12-07");
+    expect(safeLocalIsoDate(mondayBoundary, "Invalid/Zone_Name")).toBe(localIsoDate(mondayBoundary));
+  });
+
+  it("notifies listeners when the box-local day rolls past midnight", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-06T23:59:45Z"));
+      const observed: string[] = [];
+      const stop = subscribeLocalDayChange("Europe/Lisbon", next => observed.push(next), 10_000);
+      vi.advanceTimersByTime(20_000);
+      expect(observed).toEqual(["2026-12-07"]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("handles Monday/Sunday, month/year rollover, leap day, and DST weeks deterministically", () => {

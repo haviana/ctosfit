@@ -89,7 +89,7 @@ import javax.sql.DataSource
 @Configuration
 class TenantContextConfiguration {
     @Bean
-    fun boxOnboardingRepository(dataSource: DataSource): BoxOnboardingRepository =
+    fun boxOnboardingRepository(dataSource: DataSource): JdbcBoxOnboardingRepository =
         JdbcBoxOnboardingRepository(dataSource)
 
     @Bean
