@@ -199,6 +199,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
   onUnauthorized: () => void; drafts: Draft[]; onDraftCreated: (draft: Draft) => void;
 }) {
   const [boxTimeZone, setBoxTimeZone] = useState<string | undefined>(undefined);
+  const [boxProfileError, setBoxProfileError] = useState("");
   const [todayIso, setTodayIso] = useState(() => safeLocalIsoDate());
   const [drafts, setStoredDrafts] = useState<Draft[]>([]);
   const [editing, setEditing] = useState<Draft | null>(null);
@@ -234,6 +235,9 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
   const shouldFocusStudio = useRef(false);
   const mounted = useRef(true);
   const isCoachRole = role === "COACH" || role === "BOX_OWNER";
+  const actualNavView = onNavigate ? view : coachSubView;
+  const activeNavViewRef = useRef(actualNavView);
+  activeNavViewRef.current = actualNavView;
   const effectiveCoachView: "program" | "week" | "library" | "account" =
     role === "BOX_OWNER" && view === "account"
       ? "account"
@@ -242,8 +246,6 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
         : onNavigate
           ? (view === "week" ? "week" : "program")
           : coachSubView;
-  const activeCoachViewRef = useRef(effectiveCoachView);
-  activeCoachViewRef.current = effectiveCoachView;
   const currentPublication = schedule.find(item => item.id === selectedPublication) ?? schedule[0];
   useEffect(() => {
     mounted.current = true;
@@ -272,7 +274,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
       pendingOpenRef.current = false;
       setContextBusy(false);
     }
-  }, [effectiveCoachView, setContextBusy]);
+  }, [actualNavView, setContextBusy]);
   const client = useMemo(() => createApiClient({
     apiUrl, accessToken: session.accessToken, boxId,
     onUnauthorized: () => { if (mounted.current) onUnauthorized(); },
@@ -307,38 +309,53 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
     }
     return false;
   }
+  function handleBoxProfileResult(
+    boxResult: { ok: true; value: BoxProfile } | { ok: false },
+  ): boolean {
+    if (boxResult.ok && boxResult.value.timeZone) {
+      setBoxProfileError("");
+      return applyLoadedBoxProfile(boxResult.value);
+    }
+    setBoxTimeZone(undefined);
+    setBoxProfileError("Could not load this box’s time zone. Choose an explicit publish date before publishing.");
+    return false;
+  }
   async function load() {
     if (!mounted.current) return;
     const requestId = ++requestSequence.current;
-    setContextError(""); setContextBusy(true);
+    setContextError(""); setBoxProfileError(""); setContextBusy(true);
+    const boxProfileRequest = actions.call<BoxProfile>("/api/boxes/current").then(
+      value => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    );
     try {
       if (role === "COACH" || role === "BOX_OWNER") {
-        const [loadedExercises, loadedLayouts, loadedAthletes, loadedDrafts, loadedBox] = await Promise.all([
+        const [loadedExercises, loadedLayouts, loadedAthletes, loadedDrafts, boxResult] = await Promise.all([
           actions.call<Exercise[]>("/api/coaches/exercises"),
           actions.call<DayLayout[]>("/api/coaches/day-layouts"),
           actions.call<BoxAthlete[]>("/api/coaches/members"),
           actions.call<Draft[]>("/api/coaches/workouts"),
-          actions.call<BoxProfile>("/api/boxes/current").catch(() => null),
+          boxProfileRequest,
         ]);
         if (mounted.current && requestId === requestSequence.current) {
           setExercises(loadedExercises);
           setLayouts(loadedLayouts);
           setAthletes(loadedAthletes);
           setStoredDrafts(loadedDrafts);
-          applyLoadedBoxProfile(loadedBox);
+          handleBoxProfileResult(boxResult);
         }
       }
       else {
-        const [workouts, results, records, library, loadedBox] = await Promise.all([
+        const [workouts, results, records, library, boxResult] = await Promise.all([
           actions.call<Publication[]>(`/api/athletes/workouts?date=${encodeURIComponent(currentDate.current)}`),
           actions.call<Result[]>("/api/athletes/results"),
           actions.call<Best[]>("/api/athletes/personal-bests"),
           view === "library" ? actions.call<Exercise[]>("/api/athletes/exercises") : Promise.resolve([] as Exercise[]),
-          actions.call<BoxProfile>("/api/boxes/current").catch(() => null),
+          boxProfileRequest,
         ]);
         if (mounted.current && requestId === requestSequence.current) {
           setHistory(results); setBests(records); setExercises(library);
-          const switchedAthleteDate = applyLoadedBoxProfile(loadedBox);
+          const switchedAthleteDate = handleBoxProfileResult(boxResult);
           if (!switchedAthleteDate) setSchedule(workouts);
         }
       }
@@ -398,14 +415,14 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
   }
   async function openDraftById(draftId: string, fallbackDate: string, note: string, preserveDraftDate: boolean) {
     if (busy) return;
-    const originView = activeCoachViewRef.current;
+    const originNavView = activeNavViewRef.current;
     const seq = ++openDraftSequence.current;
     pendingOpenRef.current = true;
     setContextError("");
     setContextBusy(true);
     try {
       const draft = await actions.call<Draft>(`/api/coaches/workouts/${encodeURIComponent(draftId)}`);
-      if (!mounted.current || seq !== openDraftSequence.current || activeCoachViewRef.current !== originView) return;
+      if (!mounted.current || seq !== openDraftSequence.current || activeNavViewRef.current !== originNavView) return;
       setEditing(draft);
       setStudioDate(preserveDraftDate ? (draft.scheduledFor ?? "") : (draft.scheduledFor ?? fallbackDate));
       setStudioContextNote(note);
@@ -414,7 +431,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
       pendingOpenRef.current = false;
       goToProgram();
     } catch (reason) {
-      if (mounted.current && seq === openDraftSequence.current && activeCoachViewRef.current === originView) {
+      if (mounted.current && seq === openDraftSequence.current && activeNavViewRef.current === originNavView) {
         setContextError(parseError(reason));
       }
     } finally {
@@ -428,7 +445,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
     const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
     if (mounted.current) setExercises(items => [...items, created].sort((a, b) => a.name.localeCompare(b.name)));
   }
-  const feedback = error && <Toast tone="error">{error}</Toast>;
+  const feedback = <>{boxProfileError && <Toast tone="error">{boxProfileError}</Toast>}{error && <Toast tone="error">{error}</Toast>}</>;
   if (isCoachRole) return <><div className="workspace-card">
     {!onNavigate && effectiveCoachView !== "library" && effectiveCoachView !== "account" && (
       <div className="coach-subnav" role="navigation" aria-label="Coach views">
@@ -519,7 +536,7 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
         }
       }}
     />
-    <section className="live-list" aria-labelledby="saved-drafts-title"><h4 id="saved-drafts-title">Saved drafts and publishing</h4><p>Open a saved draft to edit it or copy it from the benchmark menu. Publishing sends the last saved version to its assigned audience.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" disabled={busy} onClick={() => void openDraftById(item.id, "", "", true)}>Open {item.title}</button><DraftRow draft={item} busy={busy} defaultPublishDate={todayIso} actions={actions} runMutation={draftMutations.run} onError={setContextError} onBusy={setContextBusy} onPublished={refreshAllCoach} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section>
+    <section className="live-list" aria-labelledby="saved-drafts-title"><h4 id="saved-drafts-title">Saved drafts and publishing</h4><p>Open a saved draft to edit it or copy it from the benchmark menu. Publishing sends the last saved version to its assigned audience.</p>{drafts.length ? drafts.map(item => <div key={item.id}><button type="button" className="button button-outline" disabled={busy} onClick={() => void openDraftById(item.id, "", "", true)}>Open {item.title}</button><DraftRow draft={item} busy={busy} defaultPublishDate={boxTimeZone ? todayIso : ""} actions={actions} runMutation={draftMutations.run} onError={setContextError} onBusy={setContextBusy} onPublished={refreshAllCoach} /></div>) : <EmptyState>Save a draft before publishing a workout.</EmptyState>}</section>
     </div>
   </div>{feedback}</>;
   if (view === "library") return <><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />{feedback}</>;
@@ -591,10 +608,22 @@ export function DraftRow({ draft, busy = false, defaultPublishDate, actions, run
 }) {
   const [title, setTitle] = useState(draft.title);
   const [savedTitle, setSavedTitle] = useState(draft.title);
+  const computedPublishDefault = draft.scheduledFor ?? (defaultPublishDate !== undefined ? defaultPublishDate : localIsoDate());
+  const [publishDate, setPublishDate] = useState(computedPublishDefault);
+  const [publishDateEdited, setPublishDateEdited] = useState(false);
   useEffect(() => {
     setTitle(draft.title);
     setSavedTitle(draft.title);
   }, [draft.title]);
+  useEffect(() => {
+    setPublishDate(computedPublishDefault);
+    setPublishDateEdited(false);
+  }, [draft.id, draft.scheduledFor]);
+  useEffect(() => {
+    if (!publishDateEdited && !draft.scheduledFor) {
+      setPublishDate(computedPublishDefault);
+    }
+  }, [computedPublishDefault, draft.scheduledFor, publishDateEdited]);
   const trimmed = title.trim();
   const canRename = !busy && trimmed.length > 0 && trimmed !== savedTitle;
   async function runWithLock<T>(task: (call: DraftMutationCall) => Promise<T>): Promise<DraftMutationResult<T>> {
@@ -627,7 +656,11 @@ export function DraftRow({ draft, busy = false, defaultPublishDate, actions, run
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const scheduledFor = String(new FormData(event.currentTarget).get("scheduledFor"));
+    const scheduledFor = publishDate.trim();
+    if (!scheduledFor) {
+      onError("Choose a publish date before publishing.");
+      return;
+    }
     onError("");
     try {
       const result = await runWithLock(async call => {
@@ -651,10 +684,7 @@ export function DraftRow({ draft, busy = false, defaultPublishDate, actions, run
       </span>
     </form>
     <form className="publish-row" aria-label="Publish saved draft" onSubmit={event => void publish(event)}>
-      {(() => {
-        const publishDefault = draft.scheduledFor ?? defaultPublishDate ?? localIsoDate();
-        return <label>Publish date<input key={`${draft.scheduledFor ?? "none"}:${publishDefault}`} name="scheduledFor" type="date" required defaultValue={publishDefault} disabled={busy} /></label>;
-      })()}
+      <label>Publish date<input name="scheduledFor" type="date" required value={publishDate} onChange={event => { setPublishDate(event.target.value); setPublishDateEdited(true); }} disabled={busy} /></label>
       <button className="button button-lime" type="submit" disabled={busy}>Publish snapshot</button>
     </form>
     {draft.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}

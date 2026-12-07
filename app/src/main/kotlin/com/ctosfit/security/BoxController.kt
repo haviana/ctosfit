@@ -1,7 +1,7 @@
 package com.ctosfit.security
 
 import com.ctosfit.box.application.port.`in`.CreateBox
-import com.ctosfit.box.application.port.out.BoxProfileRepository
+import com.ctosfit.box.application.port.`in`.GetBoxProfile
 import com.ctosfit.box.domain.BoxProfile
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -33,7 +33,7 @@ data class BoxResponse(val id: String, val name: String, val timeZone: String) {
 class BoxController(
     private val createBox: CreateBox,
     private val tenantContextResolver: RequestTenantContextResolver,
-    private val boxProfileRepository: BoxProfileRepository,
+    private val getBoxProfile: GetBoxProfile,
 ) {
     @Operation(summary = "Create a box and its first owner membership")
     @PostMapping
@@ -45,7 +45,7 @@ class BoxController(
     @GetMapping("/current")
     fun current(): BoxResponse {
         val context = tenantContextResolver.current()
-        val box = boxProfileRepository.findById(context.boxId)
+        val box = getBoxProfile.get(context.boxId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Box was not found")
         return BoxResponse.from(box)
     }
