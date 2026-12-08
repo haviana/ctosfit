@@ -1,8 +1,8 @@
 name: AI Code Review
 
 on:
-  # Uses the base-branch workflow and GitHub API only; never checks out PR code.
-  pull_request_target:
+  # Uses the GitHub API only and never checks out PR code; fork PRs without secrets skip cleanly.
+  pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
@@ -42,16 +42,19 @@ jobs:
               ? Number(context.payload.inputs.pull_number)
               : context.issue.number;
             if (!Number.isInteger(number) || number <= 0) throw new Error('Invalid pull request number');
-            // Read policy from the revision running this workflow. A PR can propose
-            // changes to the skill, but cannot supply its own review instructions.
+            const pr = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+            // Read policy from the trusted base commit (or dispatched workflow revision).
+            // A PR can propose changes to the skill, but cannot supply its own review instructions.
+            const policyRef = context.eventName === 'workflow_dispatch'
+              ? process.env.GITHUB_WORKFLOW_SHA
+              : pr.data.base.sha;
             const policy = await github.rest.repos.getContent({
-              ...context.repo, path: 'skills/code-review/SKILL.md', ref: process.env.GITHUB_WORKFLOW_SHA
+              ...context.repo, path: 'skills/code-review/SKILL.md', ref: policyRef
             });
             if (policy.data.type !== 'file' || policy.data.encoding !== 'base64') {
               throw new Error('Could not read the independent code review skill');
             }
             core.setOutput('skill', Buffer.from(policy.data.content, 'base64').toString('utf8'));
-            const pr = await github.rest.pulls.get({ ...context.repo, pull_number: number });
             const files = await github.paginate(github.rest.pulls.listFiles, {
               ...context.repo, pull_number: number, per_page: 100
             });
