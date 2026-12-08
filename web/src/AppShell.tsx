@@ -1,9 +1,10 @@
 import { useEffect, type ReactNode } from "react";
 
-export type ShellView = "today" | "program" | "library" | "account";
+export type ShellView = "today" | "week" | "program" | "library" | "account";
 
 const pages = [
   { id: "today", label: "Today" },
+  { id: "week", label: "Week" },
   { id: "program", label: "Program" },
   { id: "library", label: "Library" },
   { id: "account", label: "Account" },
@@ -19,7 +20,7 @@ export default function AppShell({
 }) {
   const isCoach = role === "coach";
   const workspace = isCoach ? "Coach workspace" : "Athlete workspace";
-  const pagesForRole = isCoach ? pages : pages.filter(page => page.id !== "program");
+  const pagesForRole = isCoach ? pages : pages.filter(page => page.id !== "program" && page.id !== "week");
   const title = pagesForRole.find(page => page.id === view)?.label ?? workspace;
 
   useEffect(() => {

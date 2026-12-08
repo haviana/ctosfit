@@ -29,17 +29,17 @@ exercise-based metric IDs and prescription variants available across all movemen
 
 The HTTP adapter exposes the routes below and carries OpenAPI tags and summaries. The app module serves the generated document.
 
-- `POST /api/coaches/workouts` to create a draft with optional structured blocks.
-- `PUT /api/coaches/workouts/{id}/title`, `POST /api/coaches/workouts/{id}/blocks`,
-  and block `PUT`, `PATCH .../position`, and `DELETE` routes to edit a draft.
+- `POST /api/coaches/workouts` to create a draft with optional structured blocks and optional planning `scheduledFor` date.
+- `PUT /api/coaches/workouts/{id}`, `PUT /api/coaches/workouts/{id}/title`, `POST /api/coaches/workouts/{id}/blocks`,
+  and block `PUT`, `PATCH .../position`, and `DELETE` routes to edit a draft. On `PUT /api/coaches/workouts/{id}`, omitting `scheduledFor` preserves the existing draft planning date while passing `"scheduledFor": null` clears it.
 - `POST /api/coaches/workouts/{id}/publish` to publish the current immutable version
-  for a date.
+  for an explicit publish date without overwriting the draft's planning date.
 - `GET /api/athletes/workouts?date=YYYY-MM-DD` to list that date's publications in
   the currently membership-verified box.
 - `GET /api/athletes/publications/{id}` to read a publication in the currently
   membership-verified box context. A private publication is returned only to an
-  assigned athlete. Box owners and coaches see every private publication through
-  `GET /api/coaches/schedule?date=`.
+  assigned athlete. Box owners and coaches see all box publications (including private rosters) via
+  `GET /api/coaches/schedule?date=YYYY-MM-DD` or `GET /api/coaches/schedule?from=YYYY-MM-DD&to=YYYY-MM-DD` (up to 31 inclusive days).
 - `GET /api/coaches/workouts/{id}` reloads a draft. `PUT /api/coaches/workouts/{id}/audience`
   sets the draft to the whole box or to active athletes in that box. Publish copies
   that audience onto the immutable snapshot.

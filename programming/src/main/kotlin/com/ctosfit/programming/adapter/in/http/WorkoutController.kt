@@ -31,9 +31,12 @@ import com.ctosfit.programming.domain.WorkoutAudience
 import com.ctosfit.programming.domain.WorkoutId
 import com.ctosfit.programming.domain.WorkoutPublication
 import com.ctosfit.programming.domain.WorkoutVisibility
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonSetter
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import java.util.UUID
@@ -51,13 +54,26 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
-data class CreateWorkoutRequest(
+class CreateWorkoutRequest(
     val title: String,
     val blocks: List<WorkoutBlockRequest> = emptyList(),
     val templateId: String? = null,
     val audience: WorkoutAudienceRequest? = null,
     val expectedVersion: Int? = null,
-)
+) {
+    var scheduledFor: LocalDate? = null
+        private set
+
+    @get:JsonIgnore
+    var hasScheduledFor: Boolean = false
+        private set
+
+    @JsonSetter("scheduledFor")
+    fun applyScheduledFor(value: LocalDate?) {
+        scheduledFor = value
+        hasScheduledFor = true
+    }
+}
 
 data class WorkoutAudienceRequest(
     val visibility: String,
@@ -206,6 +222,7 @@ data class WorkoutDraftResponse(
     val blocks: List<WorkoutBlockResponse>,
     val visibility: String = "BOX",
     val assignedAthleteIds: List<String> = emptyList(),
+    val scheduledFor: LocalDate? = null,
 )
 
 data class WorkoutPublicationResponse(
@@ -272,7 +289,7 @@ class WorkoutController(
             }
         } ?: request.blocks.map { it.toDomain() }
         val draft = draftTransaction.save {
-            val created = createWorkoutDraft.create(request.title, blocks)
+            val created = createWorkoutDraft.create(request.title, blocks, request.scheduledFor)
             request.audience?.let { assignWorkoutAudience.assign(created.id, it.toDomain()) } ?: created
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(draft.toResponse())
@@ -286,9 +303,16 @@ class WorkoutController(
     @PutMapping("/api/coaches/workouts/{workoutId}")
     fun replaceDraft(@PathVariable workoutId: String, @RequestBody request: CreateWorkoutRequest): WorkoutDraftResponse =
         draftTransaction.save {
-            val saved = editWorkoutDraft.replace(WorkoutId(workoutId), request.title, request.blocks.map {
-                it.toDomain(it.id?.let(::WorkoutBlockId) ?: WorkoutBlockId(UUID.randomUUID().toString()))
-            }, request.expectedVersion)
+            val saved = editWorkoutDraft.replace(
+                WorkoutId(workoutId),
+                request.title,
+                request.blocks.map {
+                    it.toDomain(it.id?.let(::WorkoutBlockId) ?: WorkoutBlockId(UUID.randomUUID().toString()))
+                },
+                request.expectedVersion,
+                request.scheduledFor,
+                request.hasScheduledFor,
+            )
             request.audience?.let { assignWorkoutAudience.assign(saved.id, it.toDomain()) } ?: saved
         }.toResponse()
 
@@ -305,11 +329,30 @@ class WorkoutController(
     ): WorkoutDraftResponse = assignWorkoutAudience.assign(WorkoutId(workoutId), request.toDomain()).toResponse()
 
 
-    @Operation(summary = "Read the coach schedule for a date")
+    @Operation(summary = "Read the coach schedule for a date or inclusive date range")
     @GetMapping("/api/coaches/schedule")
-    fun getCoachSchedule(@RequestParam("date") date: LocalDate): List<WorkoutPublicationResponse> {
+    fun getCoachSchedule(
+        @RequestParam(required = false) date: String? = null,
+        @RequestParam(required = false) from: String? = null,
+        @RequestParam(required = false) to: String? = null,
+    ): List<WorkoutPublicationResponse> {
         val boxId = currentCoachContextProvider.currentCoachContext().boxId
-        return getScheduledWorkoutSnapshots.get(boxId, date).map(WorkoutPublicationResponse::from)
+        if (date?.isBlank() == true || from?.isBlank() == true || to?.isBlank() == true) {
+            throw IllegalArgumentException("Schedule date parameter must not be blank")
+        }
+        return when {
+            date != null && from == null && to == null ->
+                getScheduledWorkoutSnapshots.get(boxId, parseScheduleDate(date))
+            date == null && from != null && to != null ->
+                getScheduledWorkoutSnapshots.getRange(boxId, parseScheduleDate(from), parseScheduleDate(to))
+            else -> throw IllegalArgumentException("Provide either date, or both from and to")
+        }.map(WorkoutPublicationResponse::from)
+    }
+
+    private fun parseScheduleDate(raw: String): LocalDate = try {
+        LocalDate.parse(raw)
+    } catch (_: DateTimeParseException) {
+        throw IllegalArgumentException("Schedule dates must be valid YYYY-MM-DD dates")
     }
 
     @Operation(summary = "Rename a workout draft")
@@ -428,6 +471,7 @@ private fun WorkoutDraft.toResponse() = WorkoutDraftResponse(
     blocks = blocks.map(WorkoutBlock::toResponse),
     visibility = visibility.name,
     assignedAthleteIds = assignedAthleteIds.sorted(),
+    scheduledFor = scheduledFor,
 )
 
 private fun WorkoutBlock.toResponse() = WorkoutBlockResponse(

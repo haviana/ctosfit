@@ -800,6 +800,309 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
         assertEquals(true, unchanged)
     }
 
+    @Test
+    fun `coach schedule range enforces tenant scope ordering viewer redaction and query bounds`() {
+        val crossRoleCoachInAOnly = "cross-role-coach-a"
+        insertMembership(crossRoleCoachInAOnly, BOX_A, "COACH")
+        insertMembership(crossRoleCoachInAOnly, BOX_B, "ATHLETE")
+
+        val exA = createExercise(COACH_A, BOX_A, "Box A Thruster")
+        val exB = createExercise(COACH_BOTH, BOX_B, "Box B Clean")
+
+        val draftMonA = createDraft(COACH_A, BOX_A, "Monday A", exA)
+        val pubMonV1Body = mockMvc.perform(
+            post("/api/coaches/workouts/{id}/publish", draftMonA.workoutId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"scheduledFor":"2026-12-07"}"""),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        val pubMonV1Id = extractId(pubMonV1Body)
+
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}/title", draftMonA.workoutId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Monday A Revised"}"""),
+        ).andExpect(status().isOk)
+
+        val pubMonV2Body = mockMvc.perform(
+            post("/api/coaches/workouts/{id}/publish", draftMonA.workoutId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"scheduledFor":"2026-12-07"}"""),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        val pubMonV2Id = extractId(pubMonV2Body)
+
+        val privDraftA = createDraft(COACH_A, BOX_A, "Tuesday Private A", exA)
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}/audience", privDraftA.workoutId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"visibility":"PRIVATE","athleteIds":["$ATHLETE_A"]}"""),
+        ).andExpect(status().isOk)
+        val pubTuePrivBody = mockMvc.perform(
+            post("/api/coaches/workouts/{id}/publish", privDraftA.workoutId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"scheduledFor":"2026-12-08"}"""),
+        ).andExpect(status().isOk).andReturn().response.contentAsString
+        val pubTuePrivId = extractId(pubTuePrivBody)
+
+        publish(COACH_A, BOX_A, "Before range", exA, "2026-12-06")
+        publish(COACH_A, BOX_A, "After range", exA, "2026-12-14")
+        publish(COACH_BOTH, BOX_B, "Box B Monday", exB, "2026-12-07")
+        publish(COACH_BOTH, BOX_B, "Box B Tuesday", exB, "2026-12-08")
+
+        // Ordered by scheduled_for ASC, published_at DESC, version DESC, id DESC; private roster visible to Box A coach & owner
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[0].id").value(pubMonV2Id))
+            .andExpect(jsonPath("$[0].version").value(2))
+            .andExpect(jsonPath("$[1].id").value(pubMonV1Id))
+            .andExpect(jsonPath("$[1].version").value(1))
+            .andExpect(jsonPath("$[2].id").value(pubTuePrivId))
+            .andExpect(jsonPath("$[2].visibility").value("PRIVATE"))
+            .andExpect(jsonPath("$[2].assignedAthleteIds[0]").value(ATHLETE_A))
+
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(owner(OWNER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(3))
+
+        // Single-day range order parity with ?date=
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-07")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].id").value(pubMonV2Id))
+            .andExpect(jsonPath("$[1].id").value(pubMonV1Id))
+
+        // 31 inclusive days accepted; empty range returns 200 []
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-11-01&to=2026-12-01")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk).andExpect(content().json("[]"))
+
+        // Bad query combinations -> 400
+        for (badQuery in listOf(
+            "",
+            "?from=2026-12-07",
+            "?to=2026-12-13",
+            "?from=2026-12-13&to=2026-12-07",
+            "?from=2026-11-01&to=2026-12-02",
+            "?date=2026-12-07&from=2026-12-07&to=2026-12-13",
+            "?date=",
+            "?from=%20&to=2026-12-13",
+            "?from=2026-12-07&to=invalid-date",
+        )) {
+            mockMvc.perform(
+                get("/api/coaches/schedule$badQuery")
+                    .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+            ).andExpect(status().isBadRequest)
+        }
+
+        // Security & cross-tenant denials
+        mockMvc.perform(get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13"))
+            .andExpect(status().isUnauthorized)
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(athlete(ATHLETE_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isForbidden)
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(coach(INACTIVE_MEMBER)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isForbidden)
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_B.toString()),
+        ).andExpect(status().isForbidden)
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(coach(crossRoleCoachInAOnly)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+        mockMvc.perform(
+            get("/api/coaches/schedule?from=2026-12-07&to=2026-12-13")
+                .with(coach(crossRoleCoachInAOnly)).header(BOX_HEADER, BOX_B.toString()),
+        ).andExpect(status().isForbidden)
+
+        // Athlete endpoint keeps private audience visibility + redaction and excludes drafts
+        mockMvc.perform(
+            get("/api/athletes/workouts?date=2026-12-08")
+                .with(athlete(ATHLETE_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(pubTuePrivId))
+            .andExpect(jsonPath("$[0].assignedAthleteIds.length()").value(0))
+
+        mockMvc.perform(
+            get("/api/athletes/workouts?date=2026-12-08")
+                .with(athlete(ATHLETE_A2)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(0))
+    }
+
+    @Test
+    fun `draft scheduledFor persists omitted vs explicit null version conflicts and snapshot immutability`() {
+        val exA = createExercise(COACH_A, BOX_A, "Clean")
+
+        // Legacy JSONB without scheduledFor reads cleanly as null
+        val legacyDraftId = UUID.randomUUID()
+        val legacyBlockId = UUID.randomUUID()
+        val legacyJson = """
+            {
+              "schemaVersion":1,"title":"Legacy no date","version":1,
+              "blocks":[{
+                "id":"$legacyBlockId","title":"Metcon","intent":"CONDITIONING","format":null,"instructions":null,
+                "movements":[{"exerciseId":"$exA","movementName":"Clean","variants":{"RX":[{"kind":"REPETITIONS","value":"5","unit":null}]}}]
+              }]
+            }
+        """.trimIndent()
+        jdbcTemplate.update(
+            "INSERT INTO workout_drafts (id, box_id, title, version, content_json) VALUES (?, ?, ?, ?, CAST(? AS jsonb))",
+            legacyDraftId, BOX_A, "Legacy no date", 1, legacyJson,
+        )
+        mockMvc.perform(
+            get("/api/coaches/workouts/{id}", legacyDraftId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.scheduledFor").doesNotExist())
+
+        // Create with scheduledFor + PRIVATE audience
+        val createdBody = mockMvc.perform(
+            post("/api/coaches/workouts")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Wednesday Plan","scheduledFor":"2026-12-09","audience":{"visibility":"PRIVATE","athleteIds":["$ATHLETE_A"]},"blocks":[${blockBody(exA, "Metcon")}]}"""),
+        ).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.scheduledFor").value("2026-12-09"))
+            .andExpect(jsonPath("$.visibility").value("PRIVATE"))
+            .andExpect(jsonPath("$.assignedAthleteIds[0]").value(ATHLETE_A))
+            .andReturn().response.contentAsString
+        val draftId = extractId(createdBody)
+        val blockId = extractBlockId(createdBody)
+
+        // List preserves scheduledFor
+        mockMvc.perform(
+            get("/api/coaches/workouts")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$[?(@.id=='$draftId')].scheduledFor").value("2026-12-09"))
+
+        // Omitted scheduledFor on PUT preserves 2026-12-09 and advances version to 2
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}", draftId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Wednesday Edited","expectedVersion":1,"blocks":[{"id":"$blockId",${blockBody(exA, "Metcon").removePrefix("{")}]}"""),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.scheduledFor").value("2026-12-09"))
+            .andExpect(jsonPath("$.visibility").value("PRIVATE"))
+
+        // Stale expectedVersion fails with 409 Conflict without mutating draft
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}", draftId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Stale","expectedVersion":1,"scheduledFor":"2026-12-11","blocks":[]}"""),
+        ).andExpect(status().isConflict)
+
+        // Publish on explicit 2026-12-10; snapshot does not embed draft's scheduledFor in content_json and draft keeps 2026-12-09
+        val pubBody = mockMvc.perform(
+            post("/api/coaches/workouts/{id}/publish", draftId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"scheduledFor":"2026-12-10"}"""),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.scheduledFor").value("2026-12-10"))
+            .andReturn().response.contentAsString
+        val publicationId = extractId(pubBody)
+
+        // Replanning then explicitly clearing draft scheduledFor leaves published 2026-12-10 snapshot untouched
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}", draftId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Moved to Friday","expectedVersion":2,"scheduledFor":"2026-12-11","blocks":[{"id":"$blockId",${blockBody(exA, "Metcon").removePrefix("{")}]}"""),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(3))
+            .andExpect(jsonPath("$.scheduledFor").value("2026-12-11"))
+
+        mockMvc.perform(
+            put("/api/coaches/workouts/{id}", draftId)
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"title":"Unscheduled now","expectedVersion":3,"scheduledFor":null,"blocks":[{"id":"$blockId",${blockBody(exA, "Metcon").removePrefix("{")}]}"""),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.version").value(4))
+            .andExpect(jsonPath("$.scheduledFor").doesNotExist())
+
+        mockMvc.perform(
+            get("/api/coaches/schedule?date=2026-12-10")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(publicationId))
+            .andExpect(jsonPath("$[0].title").value("Wednesday Edited"))
+            .andExpect(jsonPath("$[0].scheduledFor").value("2026-12-10"))
+
+        val publicationContent = jdbcTemplate.queryForObject(
+            "SELECT content_json::text FROM workout_publications WHERE id = ?",
+            String::class.java,
+            UUID.fromString(publicationId),
+        )!!
+        assertEquals(false, publicationContent.contains("scheduledFor"))
+        assertEquals(false, draftContent(draftId).contains("scheduledFor"))
+    }
+
+    @Test
+    fun `current box profile returns box time zone only to active box members`() {
+        jdbcTemplate.update("UPDATE boxes SET time_zone = ? WHERE id = ?", "Europe/Lisbon", BOX_A)
+        jdbcTemplate.update("UPDATE boxes SET time_zone = ? WHERE id = ?", "America/Los_Angeles", BOX_B)
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(owner(OWNER_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(BOX_A.toString()))
+            .andExpect(jsonPath("$.name").value("North"))
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(coach(COACH_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(athlete(ATHLETE_A)).header(BOX_HEADER, BOX_A.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+
+        mockMvc.perform(
+            get("/api/boxes/current")
+                .with(coach(COACH_BOTH)).header(BOX_HEADER, BOX_B.toString()),
+        ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(BOX_B.toString()))
+            .andExpect(jsonPath("$.timeZone").value("America/Los_Angeles"))
+
+        mockMvc.perform(get("/api/boxes/current"))
+            .andExpect(status().isUnauthorized)
+        mockMvc.perform(get("/api/boxes/current").with(coach(COACH_A)))
+            .andExpect(status().isBadRequest)
+        mockMvc.perform(get("/api/boxes/current").with(coach(COACH_A)).header(BOX_HEADER, "not-a-uuid"))
+            .andExpect(status().isBadRequest)
+        mockMvc.perform(get("/api/boxes/current").with(coach(COACH_A)).header(BOX_HEADER, BOX_B.toString()))
+            .andExpect(status().isForbidden)
+        mockMvc.perform(get("/api/boxes/current").with(coach(INACTIVE_MEMBER)).header(BOX_HEADER, BOX_A.toString()))
+            .andExpect(status().isForbidden)
+    }
+
     private fun createExercise(userId: String, boxId: UUID, name: String): String {
         val body = mockMvc.perform(
             post("/api/coaches/exercises")

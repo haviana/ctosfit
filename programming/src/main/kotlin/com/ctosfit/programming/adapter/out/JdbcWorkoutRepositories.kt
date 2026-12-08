@@ -117,7 +117,7 @@ class JdbcWorkoutRepositories(
     }
 
     override fun save(draft: WorkoutDraft): WorkoutDraft {
-        val document = WorkoutDocument.from(draft.title, draft.version, draft.blocks)
+        val document = WorkoutDocument.from(draft.title, draft.version, draft.blocks, draft.scheduledFor)
         val json = mapper.writeValueAsString(document)
         dataSource.connection.use { connection ->
             connection.prepareStatement(
@@ -216,30 +216,65 @@ class JdbcWorkoutRepositories(
         }
 
     override fun findByBoxAndScheduledDate(boxId: BoxId, scheduledFor: LocalDate): List<WorkoutPublication> =
+        findByBoxAndScheduledDateRange(boxId, scheduledFor, scheduledFor)
+
+    override fun findByBoxAndScheduledDateRange(boxId: BoxId, from: LocalDate, to: LocalDate): List<WorkoutPublication> =
         dataSource.connection.use { connection ->
             connection.prepareStatement(
                 """
                 SELECT id, box_id, workout_id, version, title, scheduled_for,
                        published_at, published_by, content_json, visibility
                 FROM workout_publications
-                WHERE box_id = ? AND scheduled_for = ?
-                ORDER BY published_at DESC, version DESC, id DESC
+                WHERE box_id = ? AND scheduled_for BETWEEN ? AND ?
+                ORDER BY scheduled_for ASC, published_at DESC, version DESC, id DESC
                 """.trimIndent(),
             ).use { statement ->
                 statement.setObject(1, uuid(boxId.value))
-                statement.setDate(2, Date.valueOf(scheduledFor))
+                statement.setDate(2, Date.valueOf(from))
+                statement.setDate(3, Date.valueOf(to))
                 val publications = statement.executeQuery().use { rows ->
                     buildList {
                         while (rows.next()) add(rows.toPublication())
                     }
                 }
+                if (publications.isEmpty()) return@use emptyList()
+                val assigneesByPublicationId = publicationAssigneesByPublicationId(connection, boxId, publications)
                 publications.map { publication ->
-                    publication.withAssignees(
-                        athleteIds(connection, "workout_assignments", "publication_id", boxId, publication.id.value),
-                    )
+                    publication.withAssignees(assigneesByPublicationId[publication.id.value].orEmpty())
                 }
             }
         }
+
+    private fun publicationAssigneesByPublicationId(
+        connection: Connection,
+        boxId: BoxId,
+        publications: List<WorkoutPublication>,
+    ): Map<String, Set<String>> {
+        val ids = connection.createArrayOf("uuid", publications.map { uuid(it.id.value) }.toTypedArray())
+        return try {
+            connection.prepareStatement(
+                """
+                SELECT publication_id, athlete_id
+                FROM workout_assignments
+                WHERE box_id = ? AND publication_id = ANY (?)
+                ORDER BY publication_id, athlete_id
+                """.trimIndent(),
+            ).use { statement ->
+                statement.setObject(1, uuid(boxId.value))
+                statement.setArray(2, ids)
+                statement.executeQuery().use { rows ->
+                    buildMap<String, MutableSet<String>> {
+                        while (rows.next()) {
+                            val publicationId = rows.getObject("publication_id", UUID::class.java).toString()
+                            getOrPut(publicationId) { linkedSetOf() }.add(rows.getString("athlete_id"))
+                        }
+                    }
+                }
+            }
+        } finally {
+            ids.free()
+        }
+    }
 
     private fun insertPublicationMetrics(connection: Connection, publication: WorkoutPublication) {
         val metrics = publication.blocks.filterNot { it.isUnscored }.flatMap { block -> block.movements.flatMap { listOf(it.exerciseId.value) + it.variantDetails.values.map { detail -> detail.exerciseId.value } } }.toSet()
@@ -288,7 +323,14 @@ class JdbcWorkoutRepositories(
         }
         val visibility = WorkoutVisibility.valueOf(getString("visibility"))
         return WorkoutDraft(
-            draftId, boxId, title, document.blocks.map(WorkoutBlockDocument::toDomain), version, visibility, athleteIds,
+            draftId,
+            boxId,
+            title,
+            document.blocks.map(WorkoutBlockDocument::toDomain),
+            version,
+            visibility,
+            athleteIds,
+            document.scheduledFor?.let(LocalDate::parse),
         )
     }
 
@@ -370,10 +412,22 @@ private data class WorkoutDocument(
     val title: String,
     val version: Int,
     val blocks: List<WorkoutBlockDocument>,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val scheduledFor: String? = null,
 ) {
     companion object {
-        fun from(title: String, version: Int, blocks: List<WorkoutBlock>) =
-            WorkoutDocument(CURRENT_SCHEMA_VERSION, title, version, blocks.map(WorkoutBlockDocument::from))
+        fun from(
+            title: String,
+            version: Int,
+            blocks: List<WorkoutBlock>,
+            scheduledFor: LocalDate? = null,
+        ) = WorkoutDocument(
+            CURRENT_SCHEMA_VERSION,
+            title,
+            version,
+            blocks.map(WorkoutBlockDocument::from),
+            scheduledFor?.toString(),
+        )
 
         const val CURRENT_SCHEMA_VERSION = 1
     }

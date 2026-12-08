@@ -337,4 +337,47 @@ describe("board editor", () => {
     ]);
     expect(runner.isBusy()).toBe(false);
   });
+
+  it("renders Planned date on connected ProgramSurface and defaults DraftRow publish date from scheduledFor", () => {
+    const plannedEditor = renderToStaticMarkup(
+      <ProgramSurface library={sampleLibrary} initialSections={sampleDay} initialScheduledFor="2026-12-10" onSave={async () => undefined} />,
+    );
+    expect(plannedEditor).toContain("Planned date");
+    expect(plannedEditor).toMatch(/<input(?=[^>]*type="date")(?=[^>]*value="2026-12-10")[^>]*>/);
+
+    const plannedRow = renderToStaticMarkup(
+      <DraftRow
+        draft={{ id: "draft-9", title: "Thursday Engine", version: 2, blocks: [], scheduledFor: "2026-12-10" }}
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(plannedRow).toMatch(/<input(?=[^>]*name="scheduledFor")(?=[^>]*value="2026-12-10")[^>]*>/);
+
+    const boxTodayFallbackRow = renderToStaticMarkup(
+      <DraftRow
+        draft={{ id: "draft-10", title: "Unscheduled", version: 1, blocks: [], scheduledFor: null }}
+        defaultPublishDate="2026-12-07"
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(boxTodayFallbackRow).toMatch(/<input(?=[^>]*name="scheduledFor")(?=[^>]*value="2026-12-07")[^>]*>/);
+
+    const missingTzFallbackRow = renderToStaticMarkup(
+      <DraftRow
+        draft={{ id: "draft-11", title: "Unscheduled Needs Date", version: 1, blocks: [], scheduledFor: null }}
+        defaultPublishDate=""
+        actions={{ call: async () => Promise.reject(new Error("unused")) }}
+        onError={() => undefined}
+        onBusy={() => undefined}
+        onPublished={async () => undefined}
+      />,
+    );
+    expect(missingTzFallbackRow).toMatch(/<input(?=[^>]*name="scheduledFor")(?=[^>]*value="")(?=[^>]*required="")[^>]*>/);
+  });
 });

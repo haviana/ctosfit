@@ -14,11 +14,15 @@ class WorkoutDraft internal constructor(
     initialVersion: Int = 1,
     val visibility: WorkoutVisibility = WorkoutVisibility.BOX,
     assignedAthleteIds: Set<String> = emptySet(),
+    initialScheduledFor: LocalDate? = null,
 ) {
     val assignedAthleteIds: Set<String> = assignedAthleteIds.toSet()
 
+    var scheduledFor: LocalDate? = initialScheduledFor
+        private set
+
     internal fun withAudience(athleteIds: Set<String>): WorkoutDraft =
-        WorkoutDraft(id, boxId, title, blocks, version, visibility, athleteIds)
+        WorkoutDraft(id, boxId, title, blocks, version, visibility, athleteIds, scheduledFor)
     private val mutableBlocks = initialBlocks.map(WorkoutBlock::snapshotCopy).toMutableList()
 
     var title: String = title
@@ -39,11 +43,16 @@ class WorkoutDraft internal constructor(
         }
     }
 
-    fun replaceContent(newTitle: String, newBlocks: List<WorkoutBlock>) {
+    fun replaceContent(
+        newTitle: String,
+        newBlocks: List<WorkoutBlock>,
+        newScheduledFor: LocalDate? = scheduledFor,
+    ) {
         require(newTitle.isNotBlank() && newTitle.length <= 160)
         require(newBlocks.map { it.id }.distinct().size == newBlocks.size)
         val copies = newBlocks.map { it.snapshotCopy() }
         title = newTitle
+        scheduledFor = newScheduledFor
         mutableBlocks.clear()
         mutableBlocks.addAll(copies)
         advanceVersion()

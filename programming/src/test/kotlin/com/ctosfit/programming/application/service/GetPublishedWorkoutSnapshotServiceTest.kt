@@ -24,12 +24,12 @@ import kotlin.test.assertSame
 class GetPublishedWorkoutSnapshotServiceTest {
     @Test
     fun `query returns exact publication and only prescription variants available for every movement`() {
-        val boxId = BoxId("box-1")
+        val expectedBoxId = BoxId("box-1")
         val publicationId = PublicationId("publication-1")
         val publication = WorkoutPublication(
             id = publicationId,
             workoutId = WorkoutId("workout-1"),
-            boxId = boxId,
+            boxId = expectedBoxId,
             version = 2,
             title = "Training day",
             scheduledFor = LocalDate.parse("2026-11-24"),
@@ -47,22 +47,33 @@ class GetPublishedWorkoutSnapshotServiceTest {
                 requestedBox: BoxId,
                 requestedPublication: PublicationId,
             ): WorkoutPublication? =
-                if (requestedBox == boxId && requestedPublication == publicationId) publication else null
+                if (requestedBox == expectedBoxId && requestedPublication == publicationId) publication else null
 
             override fun findByBoxAndScheduledDate(
                 requestedBox: BoxId,
                 scheduledFor: LocalDate,
             ): List<WorkoutPublication> =
-                if (requestedBox == boxId && scheduledFor == publication.scheduledFor) listOf(publication) else emptyList()
+                if (requestedBox == expectedBoxId && scheduledFor == publication.scheduledFor) listOf(publication) else emptyList()
+
+            override fun findByBoxAndScheduledDateRange(
+                boxId: BoxId,
+                from: LocalDate,
+                to: LocalDate,
+            ): List<WorkoutPublication> =
+                if (boxId == expectedBoxId && !publication.scheduledFor.isBefore(from) && !publication.scheduledFor.isAfter(to)) {
+                    listOf(publication)
+                } else {
+                    emptyList()
+                }
         }
         val query = GetPublishedWorkoutSnapshotService(
             repository,
             CurrentWorkoutViewer { WorkoutViewer("athlete-1", seesAllPrivate = false) },
         )
 
-        val result = query.get(boxId, publicationId)
+        val result = query.get(expectedBoxId, publicationId)
 
-        assertEquals(boxId, result?.boxId)
+        assertEquals(expectedBoxId, result?.boxId)
         assertEquals(publicationId, result?.publicationId)
         assertEquals(setOf("back-squat", "row"), result?.metricIds)
         assertEquals(setOf("RX", "BEGINNER"), result?.prescriptionIds)

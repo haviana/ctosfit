@@ -25,6 +25,17 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Box' }
         '400': { description: Invalid box name or time zone }
+  /api/boxes/current:
+    get:
+      summary: Read the selected box profile
+      parameters: [{ $ref: '#/components/parameters/SelectedBox' }]
+      responses:
+        '200':
+          description: Selected box profile including IANA timeZone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Box' }
+        '403': { description: Active membership required }
   /api/box-owner/memberships:
     get:
       summary: List memberships in the authenticated owner's selected box
@@ -333,6 +344,35 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkoutPublication' }
         '400': { description: Invalid workout or unavailable movement }
+  /api/coaches/schedule:
+    get:
+      summary: Read the coach schedule for a date or inclusive date range
+      parameters:
+        - $ref: '#/components/parameters/SelectedBox'
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Single box-local date (`YYYY-MM-DD`); mutually exclusive with `from`/`to`.
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Inclusive range start date (`YYYY-MM-DD`, must be paired with `to`, max 31 inclusive days).
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Inclusive range end date (`YYYY-MM-DD`, must be paired with `from`, max 31 inclusive days).
+      responses:
+        '200':
+          description: Scheduled published snapshots visible to the box coach/owner
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WorkoutPublication' }
+        '400': { description: "Missing, mixed, blank, invalid, reversed, or >31-day date range" }
   /api/athletes/workouts:
     get:
       summary: List published workouts for a box-local date
@@ -492,6 +532,11 @@ components:
       required: [title]
       properties:
         title: { type: string, maxLength: 160 }
+        scheduledFor:
+          type: [string, 'null']
+          format: date
+          description: Optional editable draft planning date; omitting on PUT preserves existing value while explicit null clears it.
+        expectedVersion: { type: integer }
         blocks: { type: array, items: { $ref: '#/components/schemas/WorkoutBlockInput' } }
     WorkoutBlockInput:
       type: object
@@ -513,7 +558,7 @@ components:
         kind: { type: string, enum: [NOTES, REST, AMRAP, EMOM, FOR_TIME, FIND_1RM, TABATA, INTERVALS, ROUNDS_AND_REPS, SETS_AND_REPS, CHIPPER] }
         durationSeconds: { type: integer, minimum: 1 }
         restBetweenRoundsSeconds: { type: [integer, 'null'], minimum: 1, maximum: 86400, description: Rest after each completed AMRAP round. }
-        repScheme: { type: array, maxItems: 100, items: { type: integer, minimum: 1 }, description: Shared ordered rep ladder for a For Time section, such as [21, 15, 9]. }
+        repScheme: { type: array, maxItems: 100, items: { type: integer, minimum: 1 }, description: "Shared ordered rep ladder for a For Time section, such as [21, 15, 9]." }
         intervalSeconds: { type: integer, minimum: 1 }
         intervalCount: { type: integer, minimum: 1 }
         workSeconds: { type: integer, minimum: 1 }
@@ -567,6 +612,9 @@ components:
         id: { type: string, format: uuid }
         title: { type: string }
         version: { type: integer }
+        scheduledFor:
+          type: [string, 'null']
+          format: date
         blocks: { type: array, items: { $ref: '#/components/schemas/WorkoutBlock' } }
     WorkoutPublication:
       type: object

@@ -52,6 +52,7 @@ class SecurityConfiguration {
                 it.requestMatchers(HttpMethod.DELETE, "/api/invites/**").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)
                 it.requestMatchers(HttpMethod.GET, "/api/invites/**").permitAll()
                 it.requestMatchers(HttpMethod.POST, "/api/boxes").authenticated()
+                it.requestMatchers(HttpMethod.GET, "/api/boxes/current").authenticated()
                 it.requestMatchers("/api/box-owner/memberships", "/api/box-owner/memberships/{userId}").authenticated()
                 it.requestMatchers("/api/box-owner/**").hasAuthority(Role.BOX_OWNER.name)
                 it.requestMatchers("/api/coaches/**").hasAnyAuthority(Role.BOX_OWNER.name, Role.COACH.name)

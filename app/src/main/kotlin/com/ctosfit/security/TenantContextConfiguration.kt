@@ -2,11 +2,14 @@ package com.ctosfit.security
 
 import com.ctosfit.box.application.port.`in`.ResolveTenantContext
 import com.ctosfit.box.application.port.`in`.CreateBox
+import com.ctosfit.box.application.port.`in`.GetBoxProfile
 import com.ctosfit.box.application.port.`out`.ActiveMembershipLookup
 import com.ctosfit.box.application.port.`out`.AuthenticatedUserProvider
 import com.ctosfit.box.application.port.`out`.BoxOnboardingRepository
+import com.ctosfit.box.application.port.`out`.BoxProfileRepository
 import com.ctosfit.box.application.service.ResolveTenantContextService
 import com.ctosfit.box.application.service.CreateBoxService
+import com.ctosfit.box.application.service.GetBoxProfileService
 import com.ctosfit.box.domain.AuthenticatedUserId
 import com.ctosfit.box.domain.BoxRole
 import com.ctosfit.exercise.adapter.out.JdbcExerciseRepository
@@ -89,7 +92,7 @@ import javax.sql.DataSource
 @Configuration
 class TenantContextConfiguration {
     @Bean
-    fun boxOnboardingRepository(dataSource: DataSource): BoxOnboardingRepository =
+    fun boxOnboardingRepository(dataSource: DataSource): JdbcBoxOnboardingRepository =
         JdbcBoxOnboardingRepository(dataSource)
 
     @Bean
@@ -97,6 +100,10 @@ class TenantContextConfiguration {
         authenticatedUserProvider: AuthenticatedUserProvider,
         boxOnboardingRepository: BoxOnboardingRepository,
     ): CreateBox = CreateBoxService(authenticatedUserProvider, boxOnboardingRepository)
+
+    @Bean
+    fun getBoxProfile(boxProfileRepository: BoxProfileRepository): GetBoxProfile =
+        GetBoxProfileService(boxProfileRepository)
 
     @Bean
     fun membershipRepository(dataSource: DataSource): MembershipRepository = JdbcMembershipRepository(dataSource)
