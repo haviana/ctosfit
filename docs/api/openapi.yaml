@@ -25,6 +25,16 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Box' }
         '400': { description: Invalid box name or time zone }
+  /api/boxes/mine:
+    get:
+      summary: List boxes where the authenticated user holds an active membership
+      responses:
+        '200':
+          description: Active boxes for the signed-in user
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MemberBox' } }
+        '401': { description: Authentication is required }
   /api/boxes/current:
     get:
       summary: Read the selected box profile
@@ -35,7 +45,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Box' }
+        '400': { description: Missing or invalid X-Box-Id header }
+        '401': { description: Authentication is required }
         '403': { description: Active membership required }
+        '404': { description: Box was not found }
   /api/box-owner/memberships:
     get:
       summary: List memberships in the authenticated owner's selected box
@@ -477,6 +490,14 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         timeZone: { type: string }
+    MemberBox:
+      type: object
+      required: [id, name, timeZone, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        timeZone: { type: string }
+        role: { $ref: '#/components/schemas/BoxRole' }
     BoxRole:
       type: string
       enum: [BOX_OWNER, COACH, ATHLETE]

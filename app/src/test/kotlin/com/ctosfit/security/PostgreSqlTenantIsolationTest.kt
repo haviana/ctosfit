@@ -1101,6 +1101,82 @@ class PostgreSqlTenantIsolationTest @Autowired constructor(
             .andExpect(status().isForbidden)
         mockMvc.perform(get("/api/boxes/current").with(coach(INACTIVE_MEMBER)).header(BOX_HEADER, BOX_A.toString()))
             .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error").value("The authenticated user cannot access this box"))
+    }
+
+    @Test
+    fun `user box list returns only active memberships for the authenticated caller`() {
+        jdbcTemplate.update("UPDATE boxes SET time_zone = ? WHERE id = ?", "Europe/Lisbon", BOX_A)
+        jdbcTemplate.update("UPDATE boxes SET time_zone = ? WHERE id = ?", "America/Los_Angeles", BOX_B)
+
+        mockMvc.perform(get("/api/boxes/mine"))
+            .andExpect(status().isUnauthorized)
+
+        mockMvc.perform(get("/api/boxes/mine").with(owner(OWNER_A)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(BOX_A.toString()))
+            .andExpect(jsonPath("$[0].name").value("North"))
+            .andExpect(jsonPath("$[0].timeZone").value("Europe/Lisbon"))
+            .andExpect(jsonPath("$[0].role").value("BOX_OWNER"))
+
+        mockMvc.perform(get("/api/boxes/mine").with(coach(COACH_BOTH)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[*].id", hasItem(BOX_A.toString())))
+            .andExpect(jsonPath("$[*].id", hasItem(BOX_B.toString())))
+
+        mockMvc.perform(get("/api/boxes/mine").with(athlete(INACTIVE_MEMBER)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(BOX_B.toString()))
+            .andExpect(jsonPath("$[0].role").value("ATHLETE"))
+
+        mockMvc.perform(get("/api/boxes/mine").with(owner("brand-new-owner")))
+            .andExpect(status().isOk)
+            .andExpect(content().json("[]"))
+    }
+
+    @Test
+    fun `box creation persists across reads and tenant access errors return readable json`() {
+        val createdResponse = mockMvc.perform(
+            post("/api/boxes")
+                .with(owner("solo-owner"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"name":"Solo Box","timeZone":"Europe/Lisbon"}"""),
+        ).andExpect(status().isCreated)
+            .andExpect(jsonPath("$.name").value("Solo Box"))
+            .andExpect(jsonPath("$.timeZone").value("Europe/Lisbon"))
+            .andReturn().response.contentAsString
+        val createdBoxId = extractId(createdResponse)
+
+        mockMvc.perform(get("/api/boxes/mine").with(owner("solo-owner")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(createdBoxId))
+            .andExpect(jsonPath("$[0].name").value("Solo Box"))
+            .andExpect(jsonPath("$[0].role").value("BOX_OWNER"))
+
+        val exId = createExercise("solo-owner", UUID.fromString(createdBoxId), "Back Squat")
+        val createdDraft = createDraft("solo-owner", UUID.fromString(createdBoxId), "Monday Strength", exId)
+
+        mockMvc.perform(get("/api/coaches/workouts").with(owner("solo-owner")).header(BOX_HEADER, createdBoxId))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(createdDraft.workoutId))
+            .andExpect(jsonPath("$[0].title").value("Monday Strength"))
+
+        mockMvc.perform(get("/api/coaches/workouts").with(coach(COACH_A)).header(BOX_HEADER, createdBoxId))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error").value("The authenticated user cannot access this box"))
+
+        mockMvc.perform(get("/api/boxes/current").with(owner("solo-owner")))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error").value("X-Box-Id is required"))
+
+        mockMvc.perform(get("/api/boxes/current").with(owner("solo-owner")).header(BOX_HEADER, "not-a-uuid"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error").value("X-Box-Id must be a UUID"))
     }
 
     private fun createExercise(userId: String, boxId: UUID, name: String): String {

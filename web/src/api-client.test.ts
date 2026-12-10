@@ -66,8 +66,26 @@ describe("createApiClient", () => {
     const onUnauthorized = vi.fn();
     const client = createApiClient({ apiUrl: "https://api.example.test", accessToken: "token", onUnauthorized });
 
-    await expect(client.get("/api/coaches/exercises")).rejects.toMatchObject({ status: 403 });
+    await expect(client.get("/api/coaches/exercises")).rejects.toMatchObject({
+      status: 403,
+      message: "You don't have access to this box or action. Check the box ID and your role.",
+    });
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("preserves server JSON error details on forbidden responses", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: "The authenticated user cannot access this box",
+    }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    })));
+    const client = createApiClient({ apiUrl: "https://api.example.test", accessToken: "token" });
+
+    await expect(client.get("/api/boxes/current")).rejects.toMatchObject({
+      status: 403,
+      message: "The authenticated user cannot access this box",
+    });
   });
 
   it("does not expose upstream details for server errors", async () => {

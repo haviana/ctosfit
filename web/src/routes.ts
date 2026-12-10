@@ -15,8 +15,17 @@ export function resolveRouteForRender(pathname: string, isOidcCallback: boolean,
 }
 
 
-export function signInDestination(search: string): "/coach" | "/athlete" | "/#member-workspace" {
+/**
+ * Where to go after signing in. An explicit `?workspace=` hint wins; otherwise the account's roles pick the
+ * workspace. This is a navigation convenience only: the API enforces what each role may actually do.
+ */
+export function signInDestination(
+  search: string,
+  roles: readonly string[] = [],
+): "/coach" | "/athlete" | "/#member-workspace" {
   if (search === "?workspace=coach") return "/coach";
   if (search === "?workspace=athlete") return "/athlete";
+  if (roles.includes("BOX_OWNER") || roles.includes("COACH")) return "/coach";
+  if (roles.includes("ATHLETE")) return "/athlete";
   return "/#member-workspace";
 }

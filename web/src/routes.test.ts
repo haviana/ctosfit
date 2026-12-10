@@ -45,3 +45,25 @@ describe("signInDestination", () => {
     expect(signInDestination(search)).toBe(path);
   });
 });
+
+describe("signInDestination by role", () => {
+  it.each([
+    [["BOX_OWNER"], "/coach"],
+    [["COACH"], "/coach"],
+    [["ATHLETE"], "/athlete"],
+    [["ATHLETE", "COACH"], "/coach"],
+    [[], "/#member-workspace"],
+  ] as const)("sends %j to %s when no workspace is requested", (roles, path) => {
+    expect(signInDestination("", roles)).toBe(path);
+  });
+
+  it("lets an explicit workspace request win over the account roles", () => {
+    expect(signInDestination("?workspace=athlete", ["BOX_OWNER"])).toBe("/athlete");
+    expect(signInDestination("?workspace=coach", ["ATHLETE"])).toBe("/coach");
+  });
+
+  it("ignores unknown search values and roles", () => {
+    expect(signInDestination("?workspace=https://other.example", ["ATHLETE"])).toBe("/athlete");
+    expect(signInDestination("", ["SUPERUSER"])).toBe("/#member-workspace");
+  });
+});

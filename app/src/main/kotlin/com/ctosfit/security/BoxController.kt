@@ -2,13 +2,17 @@ package com.ctosfit.security
 
 import com.ctosfit.box.application.port.`in`.CreateBox
 import com.ctosfit.box.application.port.`in`.GetBoxProfile
+import com.ctosfit.box.application.port.`in`.ListUserBoxes
 import com.ctosfit.box.domain.BoxProfile
+import com.ctosfit.box.domain.UserBoxMembership
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -27,14 +31,28 @@ data class BoxResponse(val id: String, val name: String, val timeZone: String) {
     companion object { fun from(box: BoxProfile) = BoxResponse(box.id.value, box.name, box.timeZone) }
 }
 
+data class MemberBoxResponse(val id: String, val name: String, val timeZone: String, val role: String) {
+    companion object {
+        fun from(membership: UserBoxMembership) =
+            MemberBoxResponse(membership.box.id.value, membership.box.name, membership.box.timeZone, membership.role.name)
+    }
+}
+
 @RestController
 @RequestMapping("/api/boxes")
-@Tag(name = "Boxes", description = "Create a box or read the selected box profile for the authenticated user.")
+@Tag(name = "Boxes", description = "Create a box or read the authenticated user's boxes.")
 class BoxController(
     private val createBox: CreateBox,
     private val tenantContextResolver: RequestTenantContextResolver,
     private val getBoxProfile: GetBoxProfile,
+    private val listUserBoxes: ListUserBoxes,
 ) {
+    @Operation(summary = "List boxes where the authenticated user holds an active membership")
+    @GetMapping("/mine")
+    fun list(): ResponseEntity<List<MemberBoxResponse>> = ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(listUserBoxes.listForCurrentUser().map(MemberBoxResponse::from))
+
     @Operation(summary = "Create a box and its first owner membership")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

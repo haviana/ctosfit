@@ -26,6 +26,26 @@ export type AuthService = {
   restore(): Promise<AuthSession | null>;
 };
 
+const KNOWN_ROLES: readonly AuthRole[] = ["BOX_OWNER", "COACH", "ATHLETE"];
+
+/**
+ * Account roles for routing and onboarding hints. Uses the loaded user when present, otherwise the unverified
+ * `roles` claim of the access token. Never use this for authorization; the API checks the token itself.
+ */
+export function sessionRoles(session: AuthSession): AuthRole[] {
+  if (session.user) return session.user.roles;
+  try {
+    const payload = session.accessToken.split(".")[1];
+    if (!payload) return [];
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))) as { roles?: unknown };
+    if (!Array.isArray(claims.roles)) return [];
+    return claims.roles.filter((role): role is AuthRole => KNOWN_ROLES.includes(role as AuthRole));
+  } catch {
+    return [];
+  }
+}
+
 const LOCAL_SESSION_KEY = "ctosfit.local.session";
 
 export function storeLocalSession(accessToken: string, expiresAt: number) {
