@@ -38,6 +38,29 @@ export function canCreateBox(roles: readonly string[]): boolean {
 }
 
 /**
+ * True when an unavailable-box failure (`unavailableBoxId`) still matches the currently selected `activeBoxId`.
+ */
+export function shouldClearUnavailableBox(activeBoxId: string, unavailableBoxId: string): boolean {
+  const normalizedUnavailable = normalizeBoxUuid(unavailableBoxId);
+  if (!normalizedUnavailable) return false;
+  return normalizeBoxUuid(activeBoxId) === normalizedUnavailable;
+}
+
+/**
+ * True when a membership's role can satisfy API endpoints for the active workspace route.
+ * Unlocked home allows switching roles; locked `/athlete` requires `ATHLETE`; locked `/coach` requires `BOX_OWNER` or `COACH`.
+ */
+export function isBoxCompatibleWithWorkspace(
+  box: Pick<MemberBox, "role">,
+  initialRole: WorkspaceRole,
+  lockRole: boolean,
+): boolean {
+  if (!lockRole) return true;
+  if (initialRole === "ATHLETE") return box.role === "ATHLETE";
+  return box.role === "BOX_OWNER" || box.role === "COACH";
+}
+
+/**
  * True when the selected-box probe (`GET /api/boxes/current`) shows the stored box ID cannot be used: the ID is
  * malformed (400), the account has no active membership in it (403) or it no longer exists (404). The probe has no
  * role requirement, so a 403 here is a membership problem and never a wrong-workspace problem.
@@ -48,8 +71,8 @@ export function isBoxUnavailable(error: unknown): boolean {
 
 /**
  * Resolves the active box after loading the user's memberships from `GET /api/boxes/mine`.
- * Keeps a valid stored box ID, falls back cleanly to an active membership when the stored ID is empty or stale,
- * and clears unavailable stored IDs when the user has no active boxes yet.
+ * Keeps a valid route-compatible stored box ID, switches to a route-compatible membership when available,
+ * and avoids auto-selecting a box whose membership role would 403 on locked `/athlete` or `/coach`.
  */
 export function resolveBoxSelection({
   storedBoxId,
@@ -63,18 +86,22 @@ export function resolveBoxSelection({
   lockRole: boolean;
 }): { boxId: string; notice: string; error: string } {
   const trimmed = storedBoxId.trim();
-  const matched = isBoxUuid(trimmed) ? findMemberBox(boxes, trimmed) : undefined;
-  if (matched) {
-    return { boxId: matched.id, notice: "", error: "" };
+  const compatibleBoxes = boxes.filter(box => isBoxCompatibleWithWorkspace(box, initialRole, lockRole));
+  const matchedCompatible = isBoxUuid(trimmed) ? findMemberBox(compatibleBoxes, trimmed) : undefined;
+  if (matchedCompatible) {
+    return { boxId: matchedCompatible.id, notice: "", error: "" };
   }
 
-  const preferred = lockRole
-    ? (initialRole === "ATHLETE"
-        ? boxes.find(box => box.role === "ATHLETE")
-        : boxes.find(box => box.role === "BOX_OWNER" || box.role === "COACH")) ?? boxes[0]
-    : boxes[0];
-
+  const matchedIncompatible = isBoxUuid(trimmed) ? findMemberBox(boxes, trimmed) : undefined;
+  const preferred = compatibleBoxes[0];
   if (preferred) {
+    if (matchedIncompatible) {
+      return {
+        boxId: preferred.id,
+        notice: `Switched to your ${initialRole === "ATHLETE" ? "athlete" : "coach"} box (${preferred.name}).`,
+        error: "",
+      };
+    }
     return {
       boxId: preferred.id,
       notice: trimmed
@@ -84,11 +111,49 @@ export function resolveBoxSelection({
     };
   }
 
+  if (boxes.length > 0 && (!trimmed || matchedIncompatible)) {
+    return {
+      boxId: "",
+      notice: initialRole === "ATHLETE"
+        ? "None of your active boxes have an athlete membership. Enter an athlete box ID or open the coach workspace."
+        : "None of your active boxes have a coach or owner membership. Create a box or open the athlete workspace.",
+      error: "",
+    };
+  }
+
   return {
     boxId: "",
     notice: "",
     error: trimmed ? BOX_UNAVAILABLE_MESSAGE : "",
   };
+}
+
+/**
+ * Decides which box should be selected immediately after creating a box (`POST /api/boxes` returns `BOX_OWNER`):
+ * on locked `/athlete`, retains an athlete-role box instead of selecting the new owner box and points to `/coach`.
+ */
+export function planBoxCreationSelection({
+  createdBoxId,
+  initialRole,
+  lockRole,
+  currentBoxId,
+  boxes,
+}: {
+  createdBoxId: string;
+  initialRole: WorkspaceRole;
+  lockRole: boolean;
+  currentBoxId: string;
+  boxes: readonly MemberBox[];
+}): { nextBoxId: string; selectCreated: boolean; showCoachWorkspaceLink: boolean } {
+  if (lockRole && initialRole === "ATHLETE") {
+    const current = findMemberBox(boxes, currentBoxId);
+    if (current && current.role === "ATHLETE") {
+      return { nextBoxId: current.id, selectCreated: false, showCoachWorkspaceLink: true };
+    }
+    const existingAthlete = boxes.find(box => box.role === "ATHLETE");
+    return { nextBoxId: existingAthlete?.id ?? "", selectCreated: false, showCoachWorkspaceLink: true };
+  }
+  return { nextBoxId: normalizeBoxUuid(createdBoxId), selectCreated: true, showCoachWorkspaceLink: false };
 }
 
 /**

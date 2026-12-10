@@ -3,8 +3,9 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ApiError, createApiClient } from "./api-client";
 import { createAuthService, sessionRoles, type AuthSession } from "./auth";
 import {
-  BOX_UNAVAILABLE_MESSAGE, SELECTED_BOX_STORAGE_KEY, canCreateBox, findMemberBox, isBoxUnavailable, isBoxUuid,
-  normalizeBoxUuid, reconcileBoxDiscovery, resolveWorkspaceLoadFailure, resolveWorkspaceRole, type MemberBox,
+  BOX_UNAVAILABLE_MESSAGE, SELECTED_BOX_STORAGE_KEY, canCreateBox, findMemberBox, isBoxCompatibleWithWorkspace,
+  isBoxUnavailable, isBoxUuid, normalizeBoxUuid, planBoxCreationSelection, reconcileBoxDiscovery,
+  resolveWorkspaceLoadFailure, resolveWorkspaceRole, shouldClearUnavailableBox, type MemberBox,
 } from "./box-onboarding";
 import type { ShellView } from "./AppShell";
 import { createDraftMutationRunner, type DraftMutationCall, type DraftMutationResult } from "./draft-mutations";
@@ -69,14 +70,20 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   const [myBoxes, setMyBoxes] = useState<MemberBox[]>([]);
   const [boxesLoaded, setBoxesLoaded] = useState(false);
   const [showCreateBox, setShowCreateBox] = useState(false);
+  const [createdCoachBox, setCreatedCoachBox] = useState<{ id: string; name: string } | null>(null);
   const [boxIdInput, setBoxIdInput] = useState(() => sessionStorage.getItem(SELECTED_BOX_STORAGE_KEY)?.trim() ?? "");
   const [boxId, setBoxId] = useState("");
   const [selectedRole, setSelectedRole] = useState<Role>(initialRole);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const boxCreation = useRef<AbortController | null>(null);
-  const activeBoxIdRef = useRef(boxId);
-  activeBoxIdRef.current = boxId;
+  const activeBoxIdRef = useRef("");
+  const myBoxesRef = useRef<MemberBox[]>([]);
+  myBoxesRef.current = myBoxes;
   const manualBoxInputRef = useRef(false);
+  const commitActiveBoxId = useCallback((nextBoxId: string) => {
+    activeBoxIdRef.current = nextBoxId;
+    setBoxId(nextBoxId);
+  }, []);
   const invalidateSession = useCallback(() => {
     manualBoxInputRef.current = false;
     boxCreation.current?.abort();
@@ -85,13 +92,14 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     setMyBoxes([]);
     setBoxesLoaded(false);
     setShowCreateBox(false);
-    setBoxId("");
+    setCreatedCoachBox(null);
+    commitActiveBoxId("");
     setDrafts([]);
     setBusy(false);
     setNotice("");
     setError("Your session expired. Sign in again.");
     onNavigate?.("account");
-  }, [auth, onNavigate]);
+  }, [auth, commitActiveBoxId, onNavigate]);
   useEffect(() => setSelectedRole(initialRole), [initialRole]);
   useEffect(() => {
     let cancelled = false;
@@ -106,7 +114,8 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       setMyBoxes([]);
       setBoxesLoaded(false);
       setShowCreateBox(false);
-      setBoxId("");
+      setCreatedCoachBox(null);
+      commitActiveBoxId("");
       return;
     }
     let cancelled = false;
@@ -129,7 +138,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
         lockRole,
       });
       if (outcome.kind === "apply") {
-        setBoxId(outcome.boxId);
+        commitActiveBoxId(outcome.boxId);
         setBoxIdInput(outcome.boxIdInput);
         if (outcome.boxId) sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, outcome.boxId);
         else sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
@@ -150,7 +159,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
         lockRole,
       });
       if (outcome.kind === "apply") {
-        setBoxId(outcome.boxId);
+        commitActiveBoxId(outcome.boxId);
         setBoxIdInput(outcome.boxIdInput);
         if (outcome.boxId) sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, outcome.boxId);
         else sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
@@ -164,7 +173,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       cancelled = true;
       controller.abort();
     };
-  }, [auth.apiUrl, initialRole, invalidateSession, lockRole, session]);
+  }, [auth.apiUrl, commitActiveBoxId, initialRole, invalidateSession, lockRole, session]);
   useEffect(() => {
     if (!session) return;
     const remaining = session.expiresAt - Date.now();
@@ -179,8 +188,9 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     setMyBoxes([]);
     setBoxesLoaded(false);
     setShowCreateBox(false);
+    setCreatedCoachBox(null);
     sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
-    setBoxId("");
+    commitActiveBoxId("");
     setBoxIdInput("");
     onNavigate?.("account");
   }
@@ -193,7 +203,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     setBusy(false);
     setNotice("");
     setShowCreateBox(false);
-    setBoxId(normalized);
+    commitActiveBoxId(normalized);
     setBoxIdInput(normalized);
     if (normalized) sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, normalized);
     else sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
@@ -203,7 +213,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   function handleBoxUnavailable(unavailableId: string) {
     const normalizedUnavailable = normalizeBoxUuid(unavailableId);
     setMyBoxes(items => items.filter(item => item.id.toLowerCase() !== normalizedUnavailable));
-    if (normalizeBoxUuid(activeBoxIdRef.current) !== normalizedUnavailable) return;
+    if (!shouldClearUnavailableBox(activeBoxIdRef.current, unavailableId)) return;
     selectBox("");
     setError(BOX_UNAVAILABLE_MESSAGE);
   }
@@ -214,32 +224,32 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     setError("");
     const trimmed = nextInput.trim();
     if (trimmed === "") {
-      if (boxId) {
+      if (activeBoxIdRef.current) {
         boxCreation.current?.abort();
         setDrafts([]);
         setBusy(false);
-        setBoxId("");
+        commitActiveBoxId("");
       }
       sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
       return;
     }
     if (isBoxUuid(trimmed)) {
-      const canonicalId = findMemberBox(myBoxes, trimmed)?.id ?? normalizeBoxUuid(trimmed);
-      if (canonicalId.toLowerCase() !== boxId.toLowerCase()) {
+      const canonicalId = findMemberBox(myBoxesRef.current, trimmed)?.id ?? normalizeBoxUuid(trimmed);
+      if (canonicalId.toLowerCase() !== activeBoxIdRef.current.toLowerCase()) {
         boxCreation.current?.abort();
         setDrafts([]);
         setBusy(false);
         setShowCreateBox(false);
-        setBoxId(canonicalId);
+        commitActiveBoxId(canonicalId);
       }
       sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, canonicalId);
       return;
     }
-    if (boxId) {
+    if (activeBoxIdRef.current) {
       boxCreation.current?.abort();
       setDrafts([]);
       setBusy(false);
-      setBoxId("");
+      commitActiveBoxId("");
     }
   }
 
@@ -264,15 +274,32 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       });
       if (!request.signal.aborted) {
         formEl.reset();
+        const creationPlan = planBoxCreationSelection({
+          createdBoxId: created.id,
+          initialRole,
+          lockRole,
+          currentBoxId: activeBoxIdRef.current,
+          boxes: myBoxesRef.current,
+        });
         setMyBoxes(items => [
           ...items.filter(item => item.id.toLowerCase() !== created.id.toLowerCase()),
           { ...created, role: "BOX_OWNER" },
         ]);
-        selectBox(created.id);
-        if (!lockRole) {
-          setSelectedRole("BOX_OWNER");
+        if (creationPlan.selectCreated) {
+          setCreatedCoachBox(null);
+          selectBox(creationPlan.nextBoxId);
+          if (!lockRole) {
+            setSelectedRole("BOX_OWNER");
+          }
+          setNotice("Box created. You are now its owner.");
+        } else {
+          setShowCreateBox(false);
+          if (creationPlan.nextBoxId && creationPlan.nextBoxId.toLowerCase() !== activeBoxIdRef.current.toLowerCase()) {
+            selectBox(creationPlan.nextBoxId);
+          }
+          setCreatedCoachBox({ id: created.id, name: created.name });
+          setNotice(`Box "${created.name}" created. You are now its owner.`);
         }
-        setNotice("Box created. You are now its owner.");
       }
     } catch (reason) {
       if (!request.signal.aborted) setError(parseError(reason));
@@ -299,7 +326,10 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
   </section>;
 
   const canCreate = mayCreateBox(session, lockRole);
+  const isLockedAthlete = lockRole && initialRole === "ATHLETE";
+  const visibleBoxes = myBoxes.filter(item => isBoxCompatibleWithWorkspace(item, initialRole, lockRole));
   const selectedMembership = findMemberBox(myBoxes, boxId);
+  const selectedVisibleBox = findMemberBox(visibleBoxes, boxId);
   const effectiveRole: Role = resolveWorkspaceRole({
     initialRole,
     lockRole,
@@ -317,13 +347,20 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       <a className="button button-outline" href="/athlete">Athlete workspace</a>
     </nav>}
     <div className="connected-toolbar">
-      {myBoxes.length > 0 && <label>Your box<select value={selectedMembership ? selectedMembership.id : ""} onChange={event => { if (event.target.value) selectBox(event.target.value); }}>{!selectedMembership && <option value="">Choose a box</option>}{myBoxes.map(item => <option key={item.id} value={item.id}>{item.name} ({item.role === "BOX_OWNER" ? "Owner" : item.role === "COACH" ? "Coach" : "Athlete"})</option>)}</select></label>}
+      {visibleBoxes.length > 0 && <label>Your box<select value={selectedVisibleBox ? selectedVisibleBox.id : ""} onChange={event => { if (event.target.value) selectBox(event.target.value); }}>{!selectedVisibleBox && <option value="">Choose a box</option>}{visibleBoxes.map(item => <option key={item.id} value={item.id}>{item.name} ({item.role === "BOX_OWNER" ? "Owner" : item.role === "COACH" ? "Coach" : "Athlete"})</option>)}</select></label>}
       <label>Box ID<input value={boxIdInput} onChange={event => changeBoxInput(event.target.value)} placeholder="Paste your box ID" spellCheck={false} /></label>
       {!lockRole && <label>Workspace<select value={selectedRole} onChange={event => setSelectedRole(event.target.value as Role)}><option value="BOX_OWNER">Box owner</option><option value="COACH">Coach</option><option value="ATHLETE">Athlete</option></select></label>}
       {canCreate && boxId && <button type="button" className="button button-outline" disabled={busy} onClick={() => setShowCreateBox(value => !value)}>{showCreateBox ? "Hide new box" : "New box"}</button>}
       <span className="connected-session">Signed in · token held for this tab</span>
     </div>
     {!boxesLoaded && <Toast>Loading your boxes…</Toast>}
+    {createdCoachBox && isLockedAthlete && (
+      <div className="connected-card" role="status">
+        <h3>Box ready in coach workspace</h3>
+        <p>You are the owner of {createdCoachBox.name}. Athlete routes require an athlete membership, so open the coach workspace to manage {createdCoachBox.name}.</p>
+        <a className="button button-dark" href="/coach" onClick={() => sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, createdCoachBox.id)}>Open coach workspace</a>
+      </div>
+    )}
     {boxesLoaded && ((!boxId && !canCreate)
       ? <div className="connected-card"><h3>Select your box</h3><p>Enter a box ID above. Your active membership determines which actions the API allows in this workspace.</p></div>
       : (!boxId || showCreateBox) && canCreate && <div className="connected-onboarding"><div><p className="demo-overline">GET STARTED</p><h3>Create your box</h3><p>Creating a box makes your signed-in account its first owner. Coaches and athletes can instead enter an existing box ID supplied by an owner.</p></div><form className="workspace-form" onSubmit={event => void createBox(event)}><label>Box name<input name="boxName" required maxLength={120} /></label><label>Time zone<input name="timeZone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} /></label><button className="button button-dark" disabled={busy}>Create box</button></form></div>)}
