@@ -218,27 +218,31 @@ export function reconcileBoxDiscovery({
 export type ManualBoxInputOutcome =
   | { kind: "empty" }
   | { kind: "partial" }
+  | { kind: "deferred" }
   | { kind: "incompatible"; error: string }
   | { kind: "select"; boxId: string };
 
 /**
  * Evaluates manual Box ID input against loaded memberships and locked-route role boundaries,
- * preventing an incompatible owner/coach box from being activated on `/athlete` (or vice versa).
+ * deferring activation on locked routes until discovery settles and rejecting incompatible boxes.
  */
 export function resolveManualBoxInput({
   input,
   boxes,
   initialRole,
   lockRole,
+  boxesLoaded = true,
 }: {
   input: string;
   boxes: readonly MemberBox[];
   initialRole: WorkspaceRole;
   lockRole: boolean;
+  boxesLoaded?: boolean;
 }): ManualBoxInputOutcome {
   const trimmed = input.trim();
   if (trimmed === "") return { kind: "empty" };
   if (!isBoxUuid(trimmed)) return { kind: "partial" };
+  if (lockRole && !boxesLoaded) return { kind: "deferred" };
   const matched = findMemberBox(boxes, trimmed);
   if (matched && !isBoxCompatibleWithWorkspace(matched, initialRole, lockRole)) {
     const roleLabel = matched.role === "BOX_OWNER" ? "box owner" : matched.role === "COACH" ? "coach" : "athlete";

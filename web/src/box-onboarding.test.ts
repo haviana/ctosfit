@@ -641,4 +641,65 @@ describe("resolveManualBoxInput", () => {
     expect(staleActive).toBe("");
     expect(staleStored).toBeNull();
   });
+
+  it("defers UUID activation while discovery is pending on locked routes, then resolves on completion", () => {
+    expect(resolveManualBoxInput({
+      input: ownerBox.id,
+      boxes: [],
+      initialRole: "ATHLETE",
+      lockRole: true,
+      boxesLoaded: false,
+    })).toEqual({ kind: "deferred" });
+
+    expect(resolveManualBoxInput({
+      input: coachBox.id,
+      boxes: [],
+      initialRole: "COACH",
+      lockRole: true,
+      boxesLoaded: false,
+    })).toEqual({ kind: "deferred" });
+
+    expect(resolveManualBoxInput({
+      input: "partial-uuid",
+      boxes: [],
+      initialRole: "ATHLETE",
+      lockRole: true,
+      boxesLoaded: false,
+    })).toEqual({ kind: "partial" });
+
+    expect(resolveManualBoxInput({
+      input: "   ",
+      boxes: [],
+      initialRole: "ATHLETE",
+      lockRole: true,
+      boxesLoaded: false,
+    })).toEqual({ kind: "empty" });
+
+    expect(resolveManualBoxInput({
+      input: ownerBox.id,
+      boxes: [],
+      initialRole: "ATHLETE",
+      lockRole: false,
+      boxesLoaded: false,
+    })).toEqual({ kind: "select", boxId: ownerBox.id });
+
+    expect(resolveManualBoxInput({
+      input: ownerBox.id,
+      boxes: [ownerBox],
+      initialRole: "ATHLETE",
+      lockRole: true,
+      boxesLoaded: true,
+    })).toEqual({
+      kind: "incompatible",
+      error: "Northline has a box owner membership. Athlete routes require an athlete membership—open the coach workspace to manage it.",
+    });
+
+    expect(resolveManualBoxInput({
+      input: athleteBox.id.toUpperCase(),
+      boxes: [ownerBox, athleteBox],
+      initialRole: "ATHLETE",
+      lockRole: true,
+      boxesLoaded: true,
+    })).toEqual({ kind: "select", boxId: athleteBox.id });
+  });
 });
