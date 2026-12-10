@@ -17,12 +17,13 @@ results = Path(sys.argv[1])
 # exercise scope, stale edits and audience rollback, four WOD pattern persistence,
 # coach schedule range tenant scope/ordering/redaction/query bounds, draft scheduledFor
 # persistence/omitted-vs-null/version-conflict/immutability, current box profile time zone
-# tenant scope, and roleBoundaries() invocations.
+# tenant scope, user active box discovery, box creation + readable JSON tenant error handling,
+# and roleBoundaries() invocations.
 # ExerciseTenantIsolationIntegrationTest: box onboarding, owner retention, repository
 # owner/reactivation, exercise isolation, publication and result path, per-box library
 # copies, and private-training visibility.
 required = {
-    "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 35,
+    "TEST-com.ctosfit.security.PostgreSqlTenantIsolationTest.xml": 37,
     "TEST-com.ctosfit.security.ExerciseTenantIsolationIntegrationTest.xml": 7,
 }
 total = 0

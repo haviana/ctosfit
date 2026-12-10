@@ -34,7 +34,9 @@ function safeError(response: Response, body: ApiErrorBody | null): ApiError {
     ? "Your session expired. Sign in again."
     : response.status >= 500
       ? "The service could not complete the request. Try again."
-    : clientMessage ?? `Request failed (${response.status}).`;
+    : clientMessage ?? (response.status === 403
+      ? "You don't have access to this box or action. Check the box ID and your role."
+      : `Request failed (${response.status}).`);
   return new ApiError(message, response.status, structuredError?.code);
 }
 

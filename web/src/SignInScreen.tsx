@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { createAuthService } from "./auth";
+import { createAuthService, sessionRoles } from "./auth";
 import { signInDestination } from "./routes";
 import { Button, TextField, Toast } from "./workspace-components";
 
@@ -13,7 +13,7 @@ export default function SignInScreen() {
     let active = true;
     auth.restore().then(session => {
       if (!active) return;
-      if (session) window.location.replace(signInDestination(window.location.search));
+      if (session) window.location.replace(signInDestination(window.location.search, sessionRoles(session)));
       else setPhase("ready");
     }).catch((reason: unknown) => {
       if (!active) return;
@@ -31,8 +31,8 @@ export default function SignInScreen() {
     setError("");
     setPhase("submitting");
     try {
-      await auth.login({ email: String(form?.get("email") ?? ""), password: String(form?.get("password") ?? "") });
-      window.location.replace(signInDestination(window.location.search));
+      const session = await auth.login({ email: String(form?.get("email") ?? ""), password: String(form?.get("password") ?? "") });
+      window.location.replace(signInDestination(window.location.search, sessionRoles(session)));
     } catch (reason) {
       submitting.current = false;
       setPhase("ready");

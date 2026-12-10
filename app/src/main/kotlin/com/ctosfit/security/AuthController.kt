@@ -26,6 +26,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 
 data class LoginRequest(val email: String? = null, val password: String? = null)
@@ -135,6 +136,12 @@ class AuthExceptionHandler {
 
     @ExceptionHandler(RejectedInputException::class)
     fun rejected(ex: RejectedInputException) = error(HttpStatus.BAD_REQUEST, ex.message)
+
+    @ExceptionHandler(SelectedBoxRequiredException::class, InvalidSelectedBoxException::class)
+    fun invalidSelectedBox(ex: RuntimeException) = error(HttpStatus.BAD_REQUEST, ex.message)
+
+    @ExceptionHandler(ResponseStatusException::class)
+    fun responseStatus(ex: ResponseStatusException) = error(HttpStatus.valueOf(ex.statusCode.value()), ex.reason)
 
     private fun error(status: HttpStatus, message: String?): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(mapOf("error" to (message ?: status.reasonPhrase)))
