@@ -5,7 +5,7 @@ import { createAuthService, sessionRoles, type AuthSession } from "./auth";
 import {
   BOX_UNAVAILABLE_MESSAGE, SELECTED_BOX_STORAGE_KEY, canCreateBox, findMemberBox, isBoxCompatibleWithWorkspace,
   isBoxUnavailable, isBoxUuid, normalizeBoxUuid, planBoxCreationSelection, reconcileBoxDiscovery,
-  resolveWorkspaceLoadFailure, resolveWorkspaceRole, shouldClearUnavailableBox, type MemberBox,
+  resolveManualBoxInput, resolveWorkspaceLoadFailure, resolveWorkspaceRole, shouldClearUnavailableBox, type MemberBox,
 } from "./box-onboarding";
 import type { ShellView } from "./AppShell";
 import { createDraftMutationRunner, type DraftMutationCall, type DraftMutationResult } from "./draft-mutations";
@@ -145,6 +145,18 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
         setNotice(outcome.notice);
         setError(outcome.error);
         setShowCreateBox(false);
+      } else if (activeBoxIdRef.current) {
+        const manualCheck = resolveManualBoxInput({
+          input: activeBoxIdRef.current,
+          boxes: loaded,
+          initialRole,
+          lockRole,
+        });
+        if (manualCheck.kind === "incompatible") {
+          commitActiveBoxId("");
+          sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
+          setError(manualCheck.error);
+        }
       }
       setBoxesLoaded(true);
     }).catch((reason: unknown) => {
@@ -222,27 +234,21 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     setBoxIdInput(nextInput);
     setNotice("");
     setError("");
-    const trimmed = nextInput.trim();
-    if (trimmed === "") {
-      if (activeBoxIdRef.current) {
-        boxCreation.current?.abort();
-        setDrafts([]);
-        setBusy(false);
-        commitActiveBoxId("");
-      }
-      sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
-      return;
-    }
-    if (isBoxUuid(trimmed)) {
-      const canonicalId = findMemberBox(myBoxesRef.current, trimmed)?.id ?? normalizeBoxUuid(trimmed);
-      if (canonicalId.toLowerCase() !== activeBoxIdRef.current.toLowerCase()) {
+    const outcome = resolveManualBoxInput({
+      input: nextInput,
+      boxes: myBoxesRef.current,
+      initialRole,
+      lockRole,
+    });
+    if (outcome.kind === "select") {
+      if (outcome.boxId.toLowerCase() !== activeBoxIdRef.current.toLowerCase()) {
         boxCreation.current?.abort();
         setDrafts([]);
         setBusy(false);
         setShowCreateBox(false);
-        commitActiveBoxId(canonicalId);
+        commitActiveBoxId(outcome.boxId);
       }
-      sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, canonicalId);
+      sessionStorage.setItem(SELECTED_BOX_STORAGE_KEY, outcome.boxId);
       return;
     }
     if (activeBoxIdRef.current) {
@@ -250,6 +256,12 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       setDrafts([]);
       setBusy(false);
       commitActiveBoxId("");
+    }
+    if (outcome.kind === "empty" || outcome.kind === "incompatible") {
+      sessionStorage.removeItem(SELECTED_BOX_STORAGE_KEY);
+    }
+    if (outcome.kind === "incompatible") {
+      setError(outcome.error);
     }
   }
 
@@ -294,7 +306,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
           setNotice("Box created. You are now its owner.");
         } else {
           setShowCreateBox(false);
-          if (creationPlan.nextBoxId && creationPlan.nextBoxId.toLowerCase() !== activeBoxIdRef.current.toLowerCase()) {
+          if (creationPlan.nextBoxId.toLowerCase() !== activeBoxIdRef.current.toLowerCase()) {
             selectBox(creationPlan.nextBoxId);
           }
           setCreatedCoachBox({ id: created.id, name: created.name });

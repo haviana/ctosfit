@@ -12,6 +12,7 @@ import {
   planBoxCreationSelection,
   reconcileBoxDiscovery,
   resolveBoxSelection,
+  resolveManualBoxInput,
   resolveWorkspaceLoadFailure,
   resolveWorkspaceRole,
   shouldClearUnavailableBox,
@@ -532,5 +533,112 @@ describe("planBoxCreationSelection", () => {
       selectCreated: true,
       showCoachWorkspaceLink: false,
     });
+  });
+});
+
+describe("resolveManualBoxInput", () => {
+  const ownerBox: MemberBox = { id: "a1b2c3d4-1111-4111-8111-abcdef123456", name: "Northline", timeZone: "Europe/Lisbon", role: "BOX_OWNER" };
+  const coachBox: MemberBox = { id: "c3d4e5f6-3333-4333-8333-123456abcdef", name: "Westside", timeZone: "UTC", role: "COACH" };
+  const athleteBox: MemberBox = { id: "b2c3d4e5-2222-4222-8222-fedcba654321", name: "Harbor", timeZone: "UTC", role: "ATHLETE" };
+  const boxes = [ownerBox, coachBox, athleteBox];
+
+  it("handles empty, partial, compatible uppercase UUID, and unknown UUID inputs", () => {
+    expect(resolveManualBoxInput({ input: "   ", boxes, initialRole: "ATHLETE", lockRole: true })).toEqual({ kind: "empty" });
+    expect(resolveManualBoxInput({ input: "a1b2c3d4", boxes, initialRole: "ATHLETE", lockRole: true })).toEqual({ kind: "partial" });
+    expect(resolveManualBoxInput({
+      input: ` ${athleteBox.id.toUpperCase()} `,
+      boxes,
+      initialRole: "ATHLETE",
+      lockRole: true,
+    })).toEqual({ kind: "select", boxId: athleteBox.id });
+    expect(resolveManualBoxInput({
+      input: "99999999-9999-4999-8999-ABCDEF123456",
+      boxes,
+      initialRole: "COACH",
+      lockRole: true,
+    })).toEqual({ kind: "select", boxId: "99999999-9999-4999-8999-abcdef123456" });
+  });
+
+  it("rejects incompatible known boxes on locked routes and allows any role on unlocked home", () => {
+    expect(resolveManualBoxInput({
+      input: ownerBox.id,
+      boxes,
+      initialRole: "ATHLETE",
+      lockRole: true,
+    })).toEqual({
+      kind: "incompatible",
+      error: "Northline has a box owner membership. Athlete routes require an athlete membership—open the coach workspace to manage it.",
+    });
+
+    expect(resolveManualBoxInput({
+      input: coachBox.id.toUpperCase(),
+      boxes,
+      initialRole: "ATHLETE",
+      lockRole: true,
+    })).toEqual({
+      kind: "incompatible",
+      error: "Westside has a coach membership. Athlete routes require an athlete membership—open the coach workspace to manage it.",
+    });
+
+    expect(resolveManualBoxInput({
+      input: athleteBox.id,
+      boxes,
+      initialRole: "COACH",
+      lockRole: true,
+    })).toEqual({
+      kind: "incompatible",
+      error: "Harbor has an athlete membership. Coach routes require a coach or owner membership—open the athlete workspace instead.",
+    });
+
+    expect(resolveManualBoxInput({
+      input: ownerBox.id,
+      boxes,
+      initialRole: "ATHLETE",
+      lockRole: false,
+    })).toEqual({ kind: "select", boxId: ownerBox.id });
+  });
+
+  it("never leaves an owner-only box or empty creation target active after pasting on /athlete", () => {
+    const ownerOnlyBoxes = [ownerBox];
+    let activeBoxId = "";
+    let storedBoxId: string | null = null;
+    let error = "";
+
+    const manual = resolveManualBoxInput({
+      input: ownerBox.id,
+      boxes: ownerOnlyBoxes,
+      initialRole: "ATHLETE",
+      lockRole: true,
+    });
+    if (manual.kind === "select") {
+      activeBoxId = manual.boxId;
+      storedBoxId = manual.boxId;
+    } else if (manual.kind === "incompatible") {
+      activeBoxId = "";
+      storedBoxId = null;
+      error = manual.error;
+    }
+
+    expect(activeBoxId).toBe("");
+    expect(storedBoxId).toBeNull();
+    expect(error).toContain("athlete membership");
+
+    // Simulate even an active ID present right before creating a box with zero athlete memberships:
+    let staleActive = "99999999-9999-4999-8999-abcdef123456";
+    let staleStored: string | null = staleActive;
+    const plan = planBoxCreationSelection({
+      createdBoxId: "d4e5f6a7-4444-4444-8444-123456abcdef",
+      initialRole: "ATHLETE",
+      lockRole: true,
+      currentBoxId: staleActive,
+      boxes: ownerOnlyBoxes,
+    });
+    expect(plan).toEqual({ nextBoxId: "", selectCreated: false, showCoachWorkspaceLink: true });
+    if (plan.nextBoxId.toLowerCase() !== staleActive.toLowerCase()) {
+      staleActive = plan.nextBoxId;
+      staleStored = plan.nextBoxId || null;
+    }
+    expect(staleActive).toBe("");
+    expect(staleStored).toBeNull();
   });
 });

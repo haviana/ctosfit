@@ -215,6 +215,41 @@ export function reconcileBoxDiscovery({
   return { kind: "apply", boxId: "", boxIdInput: "", notice: "", error: result.error };
 }
 
+export type ManualBoxInputOutcome =
+  | { kind: "empty" }
+  | { kind: "partial" }
+  | { kind: "incompatible"; error: string }
+  | { kind: "select"; boxId: string };
+
+/**
+ * Evaluates manual Box ID input against loaded memberships and locked-route role boundaries,
+ * preventing an incompatible owner/coach box from being activated on `/athlete` (or vice versa).
+ */
+export function resolveManualBoxInput({
+  input,
+  boxes,
+  initialRole,
+  lockRole,
+}: {
+  input: string;
+  boxes: readonly MemberBox[];
+  initialRole: WorkspaceRole;
+  lockRole: boolean;
+}): ManualBoxInputOutcome {
+  const trimmed = input.trim();
+  if (trimmed === "") return { kind: "empty" };
+  if (!isBoxUuid(trimmed)) return { kind: "partial" };
+  const matched = findMemberBox(boxes, trimmed);
+  if (matched && !isBoxCompatibleWithWorkspace(matched, initialRole, lockRole)) {
+    const roleLabel = matched.role === "BOX_OWNER" ? "box owner" : matched.role === "COACH" ? "coach" : "athlete";
+    const error = initialRole === "ATHLETE"
+      ? `${matched.name} has a ${roleLabel} membership. Athlete routes require an athlete membership—open the coach workspace to manage it.`
+      : `${matched.name} has an athlete membership. Coach routes require a coach or owner membership—open the athlete workspace instead.`;
+    return { kind: "incompatible", error };
+  }
+  return { kind: "select", boxId: matched?.id ?? normalizeBoxUuid(trimmed) };
+}
+
 /**
  * Resolves a failed workspace load by inspecting the box-profile probe only while the request remains current,
  * preventing late 403/404 responses for a previous box from clearing a newly selected box.
