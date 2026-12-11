@@ -566,7 +566,7 @@ export function computeSuggestedLoad(
 ): SuggestedLoad | null {
   const pctTarget = targets.find(target => {
     if (target.kind !== "PERCENTAGE_1RM") return false;
-    if (target.exerciseId && target.exerciseId !== effectiveExerciseId) return false;
+    if (target.exerciseId !== effectiveExerciseId) return false;
     const pct = Number(target.value);
     return Number.isFinite(pct) && pct > 0;
   });
@@ -658,7 +658,6 @@ export function findMovementHistoryContext(
   personalBests: AthletePersonalBest[],
   effectiveExerciseId: string,
   selectedLevel: string,
-  preferredScoreType: ScoreTypeKey | "" | null,
   currentPublicationId: string,
 ): { lastResult: LastResultSummary | null; sessionResult: LastResultSummary | null } {
   const prIds = new Set(personalBests.map(pb => pb.resultId));
@@ -672,11 +671,6 @@ export function findMovementHistoryContext(
       const safeB = Number.isFinite(tb) ? tb : -Infinity;
       return safeB - safeA;
     });
-
-  const preferred =
-    preferredScoreType && candidates.some(row => row.score.type === preferredScoreType)
-      ? candidates.filter(row => row.score.type === preferredScoreType)
-      : candidates;
 
   const toSummary = (result: AthleteResult | undefined): LastResultSummary | null => {
     if (!result) return null;
@@ -694,14 +688,105 @@ export function findMovementHistoryContext(
     };
   };
 
-  const sessionMatch = preferred.find(row => row.publicationId === currentPublicationId)
-    ?? candidates.find(row => row.publicationId === currentPublicationId);
-  const latestMatch = preferred[0] ?? candidates[0];
+  const sessionMatch = candidates.find(row => row.publicationId === currentPublicationId);
+  const latestMatch = candidates[0];
 
   return {
     lastResult: toSummary(latestMatch),
     sessionResult: toSummary(sessionMatch),
   };
+}
+
+function scoreComparabilityKey(score: AthleteResultScore): string | null {
+  switch (score.type) {
+    case "LOAD":
+      return score.unit ? `LOAD:${score.unit}` : null;
+    case "TIME":
+      return score.timeOutcome === "COMPLETED" ? "TIME:COMPLETED" : null;
+    case "REPS":
+      return "REPS";
+    case "ROUNDS_AND_REPS":
+      return "ROUNDS_AND_REPS";
+    case "DISTANCE":
+      return score.unit ? `DISTANCE:${score.unit}` : null;
+    case "CALORIES":
+      return "CALORIES";
+    case "COMPLETION":
+      return "COMPLETION";
+    default:
+      return null;
+  }
+}
+
+function isStrictlyBetterScore(candidate: AthleteResultScore, incumbent: AthleteResultScore): boolean {
+  switch (candidate.type) {
+    case "LOAD":
+    case "DISTANCE":
+      return (candidate.amount ?? 0) > (incumbent.amount ?? 0);
+    case "TIME":
+      return (candidate.elapsedSeconds ?? Infinity) < (incumbent.elapsedSeconds ?? Infinity);
+    case "REPS":
+      return (candidate.reps ?? 0) > (incumbent.reps ?? 0);
+    case "ROUNDS_AND_REPS": {
+      const cRounds = candidate.rounds ?? 0;
+      const iRounds = incumbent.rounds ?? 0;
+      return cRounds !== iRounds
+        ? cRounds > iRounds
+        : (candidate.additionalReps ?? 0) > (incumbent.additionalReps ?? 0);
+    }
+    case "CALORIES":
+      return (candidate.calories ?? 0) > (incumbent.calories ?? 0);
+    case "COMPLETION":
+      return (
+        (candidate.completionStatus === "COMPLETED" ? 1 : 0) >
+        (incumbent.completionStatus === "COMPLETED" ? 1 : 0)
+      );
+    default:
+      return false;
+  }
+}
+
+/** Updates in-memory demo personal bests using backend score comparison and comparability groups. */
+export function updateDemoPersonalBests(
+  existing: AthletePersonalBest[],
+  result: AthleteResult,
+): AthletePersonalBest[] {
+  const newKey = scoreComparabilityKey(result.score);
+  if (!newKey) return existing;
+
+  let foundComparable = false;
+  const updated = existing.map(pb => {
+    if (
+      pb.metricId === result.metricId &&
+      pb.prescriptionId === result.prescriptionId &&
+      scoreComparabilityKey(pb.score) === newKey
+    ) {
+      foundComparable = true;
+      return isStrictlyBetterScore(result.score, pb.score)
+        ? {
+            metricId: result.metricId,
+            prescriptionId: result.prescriptionId,
+            resultId: result.id,
+            achievedAt: result.submittedAt,
+            score: result.score,
+          }
+        : pb;
+    }
+    return pb;
+  });
+
+  if (foundComparable) return updated;
+
+  return [
+    ...updated,
+    {
+      metricId: result.metricId,
+      prescriptionId: result.prescriptionId,
+      resultId: result.id,
+      achievedAt: result.submittedAt,
+      score: result.score,
+    },
+  ];
 }
 
 export function inferDefaultScoreType(
@@ -766,9 +851,10 @@ function buildMovementPrimarySummary(setGroups: SetGroup[], flatTargets: Movemen
     const firstPrimary = firstGroup.targets.length
       ? formatCompactPrimaryTarget(firstGroup.targets[0])
       : "";
+    const totalSets = setGroups.reduce((sum, group) => sum + group.sets, 0);
     const primaryValueText =
       setGroups.length > 1
-        ? `${setGroups.length} sets`
+        ? `${totalSets} ${totalSets === 1 ? "set" : "sets"}`
         : firstGroup.sets > 1 && firstPrimary
           ? `${firstGroup.sets} × ${firstPrimary}`
           : firstPrimary;
@@ -819,10 +905,6 @@ export function resolvePublicationForLevel(
       if (catalogStandard) standardsLines.push(catalogStandard);
       if (variantNote && variantNote !== catalogStandard) standardsLines.push(variantNote);
 
-      const preferredScoreType = unscored
-        ? null
-        : inferDefaultScoreType(block, effectiveFormat, catalog?.defaultMeasure ?? null);
-
       const { targetDetailLines, primaryValueText } = missingForLevel
         ? { targetDetailLines: [], primaryValueText: "" }
         : buildMovementPrimarySummary(setGroups, flatTargets);
@@ -836,7 +918,6 @@ export function resolvePublicationForLevel(
         personalBests,
         effectiveExerciseId,
         selectedLevel,
-        preferredScoreType,
         publication.id,
       );
 

@@ -4,6 +4,7 @@ import AthleteToday from "./AthleteToday";
 import {
   adaptBoardSectionsToPublication,
   createDefaultDemoTodayData,
+  updateDemoPersonalBests,
   type AthletePersonalBest,
   type AthleteResult,
   type AthleteResultScore,
@@ -254,18 +255,7 @@ export function TodaySurface({ title, sections, visibility }: { title?: string; 
       score: input.score,
     };
     setDemoHistory(prev => [newResult, ...prev]);
-    if (input.score.type === "LOAD" && typeof input.score.amount === "number") {
-      setDemoBests(prev => [
-        ...prev.filter(pb => !(pb.metricId === input.metricId && pb.prescriptionId === input.prescriptionId && pb.score.type === "LOAD")),
-        {
-          metricId: input.metricId,
-          prescriptionId: input.prescriptionId,
-          resultId: newResult.id,
-          achievedAt: submittedAt,
-          score: input.score,
-        },
-      ]);
-    }
+    setDemoBests(prev => updateDemoPersonalBests(prev, newResult));
   }
 
   return (

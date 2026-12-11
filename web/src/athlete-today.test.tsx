@@ -20,6 +20,7 @@ import {
   resolvePublicationForLevel,
   startTimer,
   stopTimer,
+  updateDemoPersonalBests,
   validateAndBuildScorePayload,
   type AthleteExercise,
   type AthletePersonalBest,
@@ -578,12 +579,110 @@ describe("history, PR matching, and PB-based suggested load", () => {
       pbOnlyRes1,
       UUID_SQUAT,
       "RX",
-      "LOAD",
       UUID_PUB,
     );
     expect(ctx.lastResult?.result.id).toBe("res-2");
     expect(ctx.lastResult?.isPr).toBe(false);
     expect(ctx.sessionResult).toBeNull();
+  });
+
+  it("uses chronological submittedAt across mixed score types and resolves session badge independently", () => {
+    const dec1Load: AthleteResult = {
+      id: "res-load",
+      publicationId: UUID_PUB,
+      metricId: UUID_SQUAT,
+      prescriptionId: "RX",
+      submittedAt: "2026-12-01T10:00:00Z",
+      score: { type: "LOAD", amount: 100, unit: "KILOGRAM" },
+    };
+    const dec2Reps: AthleteResult = {
+      id: "res-reps",
+      publicationId: UUID_PUB_OTHER,
+      metricId: UUID_SQUAT,
+      prescriptionId: "RX",
+      submittedAt: "2026-12-02T10:00:00Z",
+      score: { type: "REPS", reps: 15 },
+    };
+    const pub = makeBasePublication();
+    const cards = resolvePublicationForLevel(pub, "RX", new Map(), [dec1Load, dec2Reps], []);
+    expect(cards[1].movements[0].lastResult?.result.id).toBe("res-reps");
+    expect(cards[1].movements[0].lastResult?.displayText).toBe("15 reps");
+    expect(cards[1].movements[0].sessionResult?.result.id).toBe("res-load");
+    expect(cards[1].movements[0].sessionResult?.displayText).toBe("100 kg");
+  });
+
+  it("sums total sets across unequal setGroups", () => {
+    const pub = makeBasePublication({
+      blocks: [
+        {
+          id: "b-unequal",
+          title: "Back Squat Waves",
+          intent: "STRENGTH",
+          format: { kind: "SETS_AND_REPS", sets: 5 },
+          scoreType: "LOAD",
+          movements: [
+            {
+              exerciseId: UUID_SQUAT,
+              movementName: "Back Squat",
+              variants: { RX: [{ kind: "REPETITIONS", value: "5" }] },
+              variantDetails: {
+                RX: {
+                  exerciseId: UUID_SQUAT,
+                  movementName: "Back Squat",
+                  setGroups: [
+                    { id: "g1", sets: 2, targets: [{ kind: "REPETITIONS", value: "5" }] },
+                    { id: "g2", sets: 3, targets: [{ kind: "REPETITIONS", value: "3" }] },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const cards = resolvePublicationForLevel(pub, "RX", new Map(), [], []);
+    expect(cards[0].movements[0].primaryValueText).toBe("5 sets");
+  });
+
+  it("preserves winning comparable PB and separate units in updateDemoPersonalBests", () => {
+    const heavierKg: AthletePersonalBest = {
+      metricId: UUID_SQUAT,
+      prescriptionId: "RX",
+      resultId: "pb-100",
+      achievedAt: "2026-12-01T10:00:00Z",
+      score: { type: "LOAD", amount: 100, unit: "KILOGRAM" },
+    };
+    const lighterLift: AthleteResult = {
+      id: "demo-60",
+      publicationId: UUID_PUB,
+      metricId: UUID_SQUAT,
+      prescriptionId: "RX",
+      submittedAt: "2026-12-02T10:00:00Z",
+      score: { type: "LOAD", amount: 60, unit: "KILOGRAM" },
+    };
+    const kept = updateDemoPersonalBests([heavierKg], lighterLift);
+    expect(kept).toEqual([heavierKg]);
+
+    const poundLift: AthleteResult = {
+      id: "demo-205lb",
+      publicationId: UUID_PUB,
+      metricId: UUID_SQUAT,
+      prescriptionId: "RX",
+      submittedAt: "2026-12-03T10:00:00Z",
+      score: { type: "LOAD", amount: 205, unit: "POUND" },
+    };
+    const bothUnits = updateDemoPersonalBests(kept, poundLift);
+    expect(bothUnits).toHaveLength(2);
+
+    const timeCapAttempt: AthleteResult = {
+      id: "demo-cap",
+      publicationId: UUID_PUB,
+      metricId: UUID_RUN,
+      prescriptionId: "RX",
+      submittedAt: "2026-12-03T11:00:00Z",
+      score: { type: "TIME", elapsedSeconds: 300, timeOutcome: "TIME_CAP" },
+    };
+    expect(updateDemoPersonalBests(bothUnits, timeCapAttempt)).toEqual(bothUnits);
   });
 
   it("compares mixed kg/lb PBs across levels, rounds once to 0.1, ignores wrong exercise/units, and handles missing PBs", () => {
@@ -635,6 +734,15 @@ describe("history, PR matching, and PB-based suggested load", () => {
     expect(
       computeSuggestedLoad(
         [{ kind: "PERCENTAGE_1RM", value: "80", exerciseId: UUID_ROW }],
+        UUID_SQUAT,
+        mixedPbs,
+      ),
+    ).toBeNull();
+
+    // Require explicit target.exerciseId matching effectiveExerciseId
+    expect(
+      computeSuggestedLoad(
+        [{ kind: "PERCENTAGE_1RM", value: "80" }],
         UUID_SQUAT,
         mixedPbs,
       ),
@@ -768,6 +876,8 @@ describe("Athlete Today SSR inside AppShell", () => {
     expect(boxMarkup).not.toContain("Sample class roster");
     expect(boxMarkup).toContain("Front Squat");
     expect(boxMarkup.match(/athlete-today-dock/g)?.length).toBe(1);
+    // Uncapped Front Squat is the initial active block; must not show Track & Erg's 15:00 cap in the dock.
+    expect(boxMarkup).not.toContain("dock-clock-cap");
     assertHeadingOrderAndNoRawUuids(boxMarkup);
 
     const pubPriv = makeBasePublication({ visibility: "PRIVATE" });

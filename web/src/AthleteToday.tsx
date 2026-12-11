@@ -455,8 +455,7 @@ export default function AthleteToday({
 
   const activeTimeCapSeconds = useMemo(() => {
     if (activeBlock) {
-      const formatCap = (activeTarget?.blockFormat?.timeCapSeconds ?? activeBlock.timeCapSeconds) ?? null;
-      if (formatCap != null) return formatCap;
+      return (activeTarget?.blockFormat?.timeCapSeconds ?? activeBlock.timeCapSeconds) ?? null;
     }
     for (const card of resolvedCards) {
       const cap = card.effectiveFormat?.timeCapSeconds ?? card.block.timeCapSeconds ?? null;
@@ -600,7 +599,7 @@ export default function AthleteToday({
       });
       setFormValues(createEmptyScoreFormValues());
       setTimeEditedByUser(false);
-      setDockOpen(false);
+      closeDrawer(true);
     } catch (reason) {
       if (!mountedRef.current || epoch !== submitEpochRef.current) return;
       setFormError(reason instanceof Error ? reason.message : "Could not save result.");
