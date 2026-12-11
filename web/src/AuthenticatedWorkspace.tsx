@@ -1,6 +1,8 @@
-import { Button, EmptyState, ScoreField, SegmentedControl, StatusPill, Toast } from "./workspace-components";
+import { Button, EmptyState, StatusPill, Toast } from "./workspace-components";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createApiClient } from "./api-client";
+import AthleteToday from "./AthleteToday";
+import type { AthleteResultScore } from "./athlete-today-model";
 import { createAuthService, sessionRoles, type AuthSession } from "./auth";
 import {
   BOX_UNAVAILABLE_MESSAGE, SELECTED_BOX_STORAGE_KEY, canCreateBox, findMemberBox, isBoxCompatibleWithWorkspace,
@@ -14,15 +16,13 @@ import { LibrarySurface, ProgramSurface, TodaySurface, workoutBlocks, blocksToSe
 import type { NewExercise } from "./ExerciseCreateForm";
 import type { BoardSection } from "./board-model";
 import { readDemoBoard } from "./demo-board";
-import {
-  BlockPrescription, readResultMetricId, ResultMovementField, type WorkoutBlock, type WorkoutFormat,
-} from "./workout-prescription";
+import { BlockPrescription, type WorkoutBlock, type WorkoutFormat } from "./workout-prescription";
 import WeekCalendar from "./WeekCalendar";
 import { localIsoDate, safeLocalIsoDate, sampleDemoWeek, shiftWeek, subscribeLocalDayChange, weekDays, weekStart } from "./week-model";
 
 type BoxProfile = { id: string; name: string; timeZone: string };
 
-type Exercise = { id: string; name: string; category: string; equipment: string[]; defaultMeasure?: string | null };
+type Exercise = { id: string; name: string; category: string; equipment: string[]; defaultMeasure?: string | null; instructions?: string | null };
 type DayLayout = { id: string; name: string; sections: { name: string; format: WorkoutFormat | null; timeCapSeconds: number | null; timeSlot: string | null }[] };
 type BoxAthlete = { userId: string; email: string | null; displayName: string | null; role: string };
 type Draft = { id: string; title: string; version: number; blocks: WorkoutBlock[]; visibility?: "BOX" | "PRIVATE"; assignedAthleteIds?: string[]; scheduledFor?: string | null };
@@ -361,7 +361,9 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
 
   if (!session && view === "today") {
     const demo = readDemoBoard();
-    return <TodaySurface title={demo?.title ?? "Monday"} sections={demo?.sections} visibility={demo?.visibility} />;
+    return demo
+      ? <TodaySurface title={demo.title} sections={demo.sections} visibility={demo.visibility} />
+      : <TodaySurface />;
   }
   if (!session && view === "library") return <LibrarySurface />;
   if (!session && view === "program") return <ProgramSurface />;
@@ -385,22 +387,25 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
     selectedMembership,
     sessionRoles: sessionRoles(session),
   });
+  const isStreamlinedAthleteToday = isLockedAthlete && view === "today" && Boolean(boxId && boxesLoaded);
 
-  return <section className="connected-section" id="member-workspace">
-    <div className="connected-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> MEMBER WORKSPACE</p><h2>Your box,<br /><em>in the flow.</em></h2><p>Sign in to work with your box’s live workouts and results. Access is checked against your active membership.</p></div>
-      <button className="button button-outline" onClick={signOut}>Sign out</button>
-    </div>
-    {!lockRole && <nav className="workspace-entry-links" aria-label="Open a workspace">
-      <a className="button button-outline" href="/coach">Coach workspace</a>
-      <a className="button button-outline" href="/athlete">Athlete workspace</a>
-    </nav>}
-    <div className="connected-toolbar">
-      {visibleBoxes.length > 0 && <label>Your box<select value={selectedVisibleBox ? selectedVisibleBox.id : ""} onChange={event => { if (event.target.value) selectBox(event.target.value); }}>{!selectedVisibleBox && <option value="">Choose a box</option>}{visibleBoxes.map(item => <option key={item.id} value={item.id}>{item.name} ({item.role === "BOX_OWNER" ? "Owner" : item.role === "COACH" ? "Coach" : "Athlete"})</option>)}</select></label>}
-      <label>Box ID<input value={boxIdInput} onChange={event => changeBoxInput(event.target.value)} placeholder="Paste your box ID" spellCheck={false} /></label>
-      {!lockRole && <label>Workspace<select value={selectedRole} onChange={event => setSelectedRole(event.target.value as Role)}><option value="BOX_OWNER">Box owner</option><option value="COACH">Coach</option><option value="ATHLETE">Athlete</option></select></label>}
-      {canCreate && boxId && <button type="button" className="button button-outline" disabled={busy} onClick={() => setShowCreateBox(value => !value)}>{showCreateBox ? "Hide new box" : "New box"}</button>}
-      <span className="connected-session">Signed in · token held for this tab</span>
-    </div>
+  return <section className={isStreamlinedAthleteToday ? "athlete-today-connected" : "connected-section"} id="member-workspace">
+    {!isStreamlinedAthleteToday && <>
+      <div className="connected-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> MEMBER WORKSPACE</p><h2>Your box,<br /><em>in the flow.</em></h2><p>Sign in to work with your box’s live workouts and results. Access is checked against your active membership.</p></div>
+        <button className="button button-outline" onClick={signOut}>Sign out</button>
+      </div>
+      {!lockRole && <nav className="workspace-entry-links" aria-label="Open a workspace">
+        <a className="button button-outline" href="/coach">Coach workspace</a>
+        <a className="button button-outline" href="/athlete">Athlete workspace</a>
+      </nav>}
+      <div className="connected-toolbar">
+        {visibleBoxes.length > 0 && <label>Your box<select value={selectedVisibleBox ? selectedVisibleBox.id : ""} onChange={event => { if (event.target.value) selectBox(event.target.value); }}>{!selectedVisibleBox && <option value="">Choose a box</option>}{visibleBoxes.map(item => <option key={item.id} value={item.id}>{item.name} ({item.role === "BOX_OWNER" ? "Owner" : item.role === "COACH" ? "Coach" : "Athlete"})</option>)}</select></label>}
+        <label>Box ID<input value={boxIdInput} onChange={event => changeBoxInput(event.target.value)} placeholder="Paste your box ID" spellCheck={false} /></label>
+        {!lockRole && <label>Workspace<select value={selectedRole} onChange={event => setSelectedRole(event.target.value as Role)}><option value="BOX_OWNER">Box owner</option><option value="COACH">Coach</option><option value="ATHLETE">Athlete</option></select></label>}
+        {canCreate && boxId && <button type="button" className="button button-outline" disabled={busy} onClick={() => setShowCreateBox(value => !value)}>{showCreateBox ? "Hide new box" : "New box"}</button>}
+        <span className="connected-session">Signed in · token held for this tab</span>
+      </div>
+    </>}
     {!boxesLoaded && <Toast>Loading your boxes…</Toast>}
     {createdCoachBox && isLockedAthlete && (
       <div className="connected-card" role="status">
@@ -413,7 +418,7 @@ export default function AuthenticatedWorkspace({ initialRole = "COACH", lockRole
       ? <div className="connected-card"><h3>Select your box</h3><p>Enter a box ID above. Your active membership determines which actions the API allows in this workspace.</p></div>
       : (!boxId || showCreateBox) && canCreate && <div className="connected-onboarding"><div><p className="demo-overline">GET STARTED</p><h3>Create your box</h3><p>Creating a box makes your signed-in account its first owner. Coaches and athletes can instead enter an existing box ID supplied by an owner.</p></div><form className="workspace-form" onSubmit={event => void createBox(event)}><label>Box name<input name="boxName" required maxLength={120} /></label><label>Time zone<input name="timeZone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} /></label><button className="button button-dark" disabled={busy}>Create box</button></form></div>)}
     {session.user && (session.user.roles.includes("BOX_OWNER") || session.user.roles.includes("COACH")) && <InviteManager apiUrl={auth.apiUrl} accessToken={session.accessToken} roles={session.user.roles} />}
-    {boxId && (!lockRole || boxesLoaded) && <Workspace key={`${session.expiresAt}:${boxId}:${effectiveRole}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={effectiveRole} view={view} onNavigate={onNavigate} onUnauthorized={invalidateSession} onBoxUnavailable={() => handleBoxUnavailable(boxId)} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} />}
+    {boxId && (!lockRole || boxesLoaded) && <Workspace key={`${session.expiresAt}:${boxId}:${effectiveRole}`} apiUrl={auth.apiUrl} session={session} boxId={boxId} role={effectiveRole} view={view} onNavigate={onNavigate} onUnauthorized={invalidateSession} onBoxUnavailable={() => handleBoxUnavailable(boxId)} drafts={drafts} onDraftCreated={draft => setDrafts(items => [draft, ...items])} boxNameHint={selectedMembership?.name} boxSwitchOptions={isLockedAthlete && visibleBoxes.length > 1 ? visibleBoxes.map(item => ({ id: item.id, label: item.name })) : undefined} onSelectBox={isLockedAthlete ? selectBox : undefined} />}
     {notice && <Toast>{notice}</Toast>}
     {error && <Toast tone="error">{error}</Toast>}
   </section>;
@@ -456,12 +461,15 @@ function DemoWeekSurface({ onOpenStudio }: { onOpenStudio: () => void }) {
   </section>;
 }
 
-function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthorized, onBoxUnavailable, onDraftCreated }: {
+function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthorized, onBoxUnavailable, onDraftCreated, boxNameHint, boxSwitchOptions, onSelectBox }: {
   apiUrl: string; session: AuthSession; boxId: string; role: Role; view: ShellView; onNavigate?: (view: ShellView) => void;
   onUnauthorized: () => void; onBoxUnavailable: () => void; drafts: Draft[]; onDraftCreated: (draft: Draft) => void;
+  boxNameHint?: string; boxSwitchOptions?: { id: string; label: string }[]; onSelectBox?: (boxId: string) => void;
 }) {
+  const [boxName, setBoxName] = useState(boxNameHint ?? "");
   const [boxTimeZone, setBoxTimeZone] = useState<string | undefined>(undefined);
   const [boxProfileError, setBoxProfileError] = useState("");
+  const [catalogNotice, setCatalogNotice] = useState("");
   const [todayIso, setTodayIso] = useState(() => safeLocalIsoDate());
   const [drafts, setStoredDrafts] = useState<Draft[]>([]);
   const [editing, setEditing] = useState<Draft | null>(null);
@@ -551,7 +559,11 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
     () => createDraftMutationRunner({ call: actions.call, onBusy: setContextBusy }),
     [actions, setContextBusy],
   );
+  useEffect(() => {
+    if (boxNameHint && !boxName) setBoxName(boxNameHint);
+  }, [boxName, boxNameHint]);
   function applyLoadedBoxProfile(boxProfile: BoxProfile | null): boolean {
+    if (boxProfile?.name) setBoxName(boxProfile.name);
     if (!boxProfile?.timeZone) return false;
     setBoxTimeZone(boxProfile.timeZone);
     const boxToday = safeLocalIsoDate(new Date(), boxProfile.timeZone);
@@ -580,13 +592,17 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
     }
     setBoxTimeZone(undefined);
     if (!boxResult.ok && boxResult.unavailable) { onBoxUnavailable(); return false; }
-    setBoxProfileError("Could not load this box’s time zone. Choose an explicit publish date before publishing.");
+    setBoxProfileError(
+      isCoachRole
+        ? "Could not load this box’s time zone. Choose an explicit publish date before publishing."
+        : "Could not load this box’s profile or time zone. Using the selected date shown above.",
+    );
     return false;
   }
   async function load() {
     if (!mounted.current) return;
     const requestId = ++requestSequence.current;
-    setContextError(""); setBoxProfileError(""); setContextBusy(true);
+    setContextError(""); setBoxProfileError(""); setCatalogNotice(""); setContextBusy(true);
     const boxProfileRequest = actions.call<BoxProfile>("/api/boxes/current").then(
       value => ({ ok: true as const, value }),
       reason => ({ ok: false as const, unavailable: isBoxUnavailable(reason) }),
@@ -609,15 +625,42 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
         }
       }
       else {
-        const [workouts, results, records, library, boxResult] = await Promise.all([
+        const catalogRequest: Promise<
+          { ok: true; value: Exercise[] } | { ok: false; unavailable: boolean; message: string }
+        > = view === "library" || view === "today"
+          ? actions.call<Exercise[]>("/api/athletes/exercises").then(
+              value => ({ ok: true as const, value }),
+              reason => ({
+                ok: false as const,
+                unavailable: isBoxUnavailable(reason),
+                message: parseError(reason),
+              }),
+            )
+          : Promise.resolve({ ok: true as const, value: [] as Exercise[] });
+        const [workouts, results, records, catalogResult, boxResult] = await Promise.all([
           actions.call<Publication[]>(`/api/athletes/workouts?date=${encodeURIComponent(currentDate.current)}`),
           actions.call<Result[]>("/api/athletes/results"),
           actions.call<Best[]>("/api/athletes/personal-bests"),
-          view === "library" ? actions.call<Exercise[]>("/api/athletes/exercises") : Promise.resolve([] as Exercise[]),
+          catalogRequest,
           boxProfileRequest,
         ]);
         if (mounted.current && requestId === requestSequence.current) {
-          setHistory(results); setBests(records); setExercises(library);
+          if ((!catalogResult.ok && catalogResult.unavailable) || (!boxResult.ok && boxResult.unavailable)) {
+            setExercises([]);
+            onBoxUnavailable();
+            return;
+          }
+          setHistory(results); setBests(records);
+          if (catalogResult.ok) {
+            setExercises(catalogResult.value);
+            setCatalogNotice("");
+          } else if (view === "library") {
+            setExercises([]);
+            setContextError(catalogResult.message);
+          } else {
+            setExercises([]);
+            setCatalogNotice("Movement standards are temporarily unavailable.");
+          }
           const switchedAthleteDate = handleBoxProfileResult(boxResult);
           if (!switchedAthleteDate) setSchedule(workouts);
         }
@@ -714,6 +757,21 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
     const created = await actions.call<Exercise>("/api/coaches/exercises", { method: "POST", body: JSON.stringify(input) });
     if (mounted.current) setExercises(items => [...items, created].sort((a, b) => a.name.localeCompare(b.name)));
   }
+  async function submitAthleteResult(input: {
+    publicationId: string;
+    metricId: string;
+    prescriptionId: string;
+    score: AthleteResultScore;
+  }) {
+    const dateAtSubmit = currentDate.current;
+    await actions.call<Result>("/api/athletes/results", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    if (mounted.current && currentDate.current === dateAtSubmit) {
+      await load();
+    }
+  }
   const feedback = <>{boxProfileError && <Toast tone="error">{boxProfileError}</Toast>}{error && <Toast tone="error">{error}</Toast>}</>;
   if (isCoachRole) return <><div className="workspace-card">
     {!onNavigate && effectiveCoachView !== "library" && effectiveCoachView !== "account" && (
@@ -809,20 +867,51 @@ function Workspace({ apiUrl, session, boxId, role, view, onNavigate, onUnauthori
     </div>
   </div>{feedback}</>;
   if (view === "library") return <><LibrarySurface movements={exercises.map(item => ({ id: item.id, name: item.name, category: item.category, defaultMeasure: item.defaultMeasure }))} />{feedback}</>;
-  return <><div className="workspace-card">
-    <div className="workspace-card-heading"><div><p className="demo-overline">ATHLETE TRAINING</p><h3>Today, history and personal bests</h3></div><label className="date-control">Schedule date<input type="date" value={date} onChange={event => {
-      userSelectedAthleteDateRef.current = true;
-      currentDate.current = event.target.value;
-      requestSequence.current += 1;
-      setSchedule([]);
-      setSelectedPublication("");
-      setDate(event.target.value);
-    }} /></label></div>
-    <div className="live-list"><h4>Published sessions</h4>{schedule.length ? schedule.map(item => <button className={`publication-choice ${currentPublication?.id === item.id ? "selected" : ""}`} key={item.id} onClick={() => setSelectedPublication(item.id)}><strong>{item.title}</strong><span><StatusPill tone="live">Published v{item.version}</StatusPill> · {item.scheduledFor}{item.visibility === "PRIVATE" ? " · Private" : ""}</span></button>) : <EmptyState>No published workouts are scheduled for this date.</EmptyState>}</div>
-    {currentPublication && <TodaySurface title={currentPublication.title} visibility={currentPublication.visibility} sections={blocksToSections(currentPublication.blocks)} />}
-    {currentPublication && <PublicationCard publication={currentPublication} actions={actions} onError={setContextError} onBusy={setContextBusy} onSaved={load} busy={busy} />}
-    <div className="workspace-columns"><div className="live-list"><h4>Workout history</h4>{history.length ? history.map(item => <div className="live-list-row" key={item.id}><strong>{scoreLabel(item.score)}</strong><span>{item.prescriptionId}</span><code>{item.publicationId.slice(0, 8)}</code></div>) : <p>No results yet.</p>}</div><div className="live-list"><h4>Personal bests</h4>{bests.length ? bests.map(item => <div className="live-list-row" key={`${item.metricId}-${item.prescriptionId}`}><strong>{scoreLabel(item.score)}</strong><span>{item.prescriptionId}</span><code>{item.metricId.slice(0, 8)}</code></div>) : <p>Personal bests appear after you log a result.</p>}</div></div>
-  </div>{feedback}</>;
+  if (onNavigate && view === "account") {
+    return (
+      <>
+        <div className="connected-card">
+          <h3>Athlete workspace active</h3>
+          <p>
+            Signed in to {boxName || boxNameHint || "your box"}. Open Today to view scheduled programming and log results.
+          </p>
+          <button type="button" className="button button-dark" onClick={() => onNavigate("today")}>
+            Go to Today
+          </button>
+        </div>
+        {feedback}
+      </>
+    );
+  }
+  return (
+    <AthleteToday
+      mode="live"
+      boxName={boxName || boxNameHint}
+      date={date}
+      onDateChange={nextDate => {
+        userSelectedAthleteDateRef.current = true;
+        currentDate.current = nextDate;
+        requestSequence.current += 1;
+        setSchedule([]);
+        setSelectedPublication("");
+        setDate(nextDate);
+      }}
+      publications={schedule}
+      selectedPublicationId={currentPublication?.id}
+      onSelectPublication={setSelectedPublication}
+      exercises={exercises}
+      history={history}
+      personalBests={bests}
+      boxSwitchOptions={boxSwitchOptions}
+      selectedBoxId={boxId}
+      onSelectBox={onSelectBox}
+      catalogNotice={catalogNotice}
+      boxProfileError={boxProfileError}
+      error={error}
+      onSubmitResult={submitAthleteResult}
+      contextKey={`${session.expiresAt}:${boxId}:${role}`}
+    />
+  );
 }
 
 function OwnerMemberships({ actions, onError, busy, setBusy }: { actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; busy: boolean; setBusy: (value: boolean) => void }) {
@@ -958,48 +1047,4 @@ export function DraftRow({ draft, busy = false, defaultPublishDate, actions, run
     </form>
     {draft.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
   </div>;
-}
-
-function PublicationCard({ publication, actions, onError, onBusy, onSaved, busy }: { publication: Publication; actions: { call: <T>(path: string, init?: RequestInit) => Promise<T> }; onError: (value: string) => void; onBusy: (value: boolean) => void; onSaved: () => Promise<void>; busy: boolean }) {
-  const [scoreType, setScoreType] = useState("TIME");
-  const [prescription, setPrescription] = useState("RX");
-  const scoredBlocks = publication.blocks.filter(block => block.scoreType !== "NONE" && !["WARM_UP", "COOLDOWN", "COOL_DOWN"].includes(block.intent) && !["REST", "NOTES"].includes(block.format?.kind ?? "") && block.movements.length > 0);
-  const movements = Array.from(new Map(scoredBlocks.flatMap(block =>
-    block.movements.map(move => [move.exerciseId, move] as const))).values());
-  const prescriptions = Object.keys(movements[0]?.variants ?? {}).filter(variant => scoredBlocks.every(block => block.movements.every(move => variant in move.variants)));
-  const activePrescription = prescriptions.includes(prescription) ? prescription : prescriptions[0] ?? "RX";
-  async function log(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (movements.length === 0) { onError("This publication has no movement to score."); return; }
-    const form = new FormData(event.currentTarget); const value = String(form.get("score"));
-    let score: Record<string, unknown>;
-    switch (scoreType) {
-      case "TIME": { const [minutes, seconds] = value.split(":").map(Number); score = { type: "TIME", elapsedSeconds: minutes * 60 + seconds, timeOutcome: "COMPLETED" }; break; }
-      case "LOAD": score = { type: "LOAD", amount: Number(value), unit: String(form.get("unit")) }; break;
-      case "REPS": score = { type: "REPS", reps: Number(value) }; break;
-      case "ROUNDS_AND_REPS": { const [rounds, additionalReps] = value.split("+").map(part => Number(part.trim())); score = { type: "ROUNDS_AND_REPS", rounds, additionalReps }; break; }
-      case "DISTANCE": score = { type: "DISTANCE", amount: Number(value), unit: String(form.get("unit")) }; break;
-      case "CALORIES": score = { type: "CALORIES", calories: Number(value) }; break;
-      default: score = { type: "COMPLETION", completionStatus: value };
-    }
-    onBusy(true); onError("");
-    try {
-      await actions.call<Result>("/api/athletes/results", { method: "POST", body: JSON.stringify({ publicationId: publication.id, metricId: readResultMetricId(form, movements), prescriptionId: activePrescription, score }) });
-      await onSaved();
-    } catch (reason) { onError(parseError(reason)); }
-    finally { onBusy(false); }
-  }
-  return <article className="publication-card"><p className="demo-overline">PUBLISHED VERSION {publication.version} · {publication.scheduledFor}</p><h4>{publication.title}</h4>{publication.blocks.map(block => <BlockPrescription key={block.id} block={block} />)}
-    {prescriptions.length > 0 && <form key={publication.id} className="score-live-form" onSubmit={event => void log(event)}><h4>Log a result for this publication</h4><ResultMovementField movements={movements} /><div className="workspace-form-row"><SegmentedControl label="Prescription" value={activePrescription} onChange={setPrescription} options={prescriptions.map(value => ({ value, label: value === "RX_PLUS" ? "RX+" : value }))} /><label>Score type<select value={scoreType} onChange={event => setScoreType(event.target.value)}>{["TIME", "LOAD", "REPS", "ROUNDS_AND_REPS", "DISTANCE", "CALORIES", "COMPLETION"].map(value => <option key={value}>{value}</option>)}</select></label></div><ScoreField label="Score">{scoreType === "COMPLETION" ? <select name="score"><option value="COMPLETED">Completed</option><option value="NOT_COMPLETED">Not completed</option></select> : <input name="score" required type={scoreType === "TIME" || scoreType === "ROUNDS_AND_REPS" ? "text" : "number"} min="0" step={scoreType === "LOAD" || scoreType === "DISTANCE" ? "0.01" : "1"} placeholder={scoreType === "TIME" ? "08:42" : scoreType === "ROUNDS_AND_REPS" ? "5 + 8" : "Enter score"} />}</ScoreField>{(scoreType === "LOAD" || scoreType === "DISTANCE") && <label>Unit<select name="unit">{(scoreType === "LOAD" ? ["KILOGRAM", "POUND"] : ["METER", "KILOMETER", "MILE", "FOOT"]).map(unit => <option key={unit}>{unit}</option>)}</select></label>}<Button type="submit" disabled={busy}>Save result</Button></form>}
-  </article>;
-}
-
-function scoreLabel(score: Result["score"]) {
-  switch (score.type) {
-    case "TIME": return `${Math.floor((score.elapsedSeconds ?? 0) / 60)}:${String((score.elapsedSeconds ?? 0) % 60).padStart(2, "0")}`;
-    case "LOAD": case "DISTANCE": return `${score.amount} ${score.unit}`;
-    case "REPS": return `${score.reps} reps`;
-    case "ROUNDS_AND_REPS": return `${score.rounds} + ${score.additionalReps}`;
-    case "CALORIES": return `${score.calories} cal`;
-    default: return score.completionStatus ?? score.type;
-  }
 }

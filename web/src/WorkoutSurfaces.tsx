@@ -1,6 +1,14 @@
 import { EmptyState, TextField } from "./workspace-components";
-import { type RefObject, useState } from "react";
-import BoardEditor, { DayCards } from "./BoardEditor";
+import { type RefObject, useMemo, useState } from "react";
+import AthleteToday from "./AthleteToday";
+import {
+  adaptBoardSectionsToPublication,
+  createDefaultDemoTodayData,
+  type AthletePersonalBest,
+  type AthleteResult,
+  type AthleteResultScore,
+} from "./athlete-today-model";
+import BoardEditor from "./BoardEditor";
 import { movementReps } from "./board-model";
 import { parseRepScheme } from "./wod-model";
 import { readDemoBoard, saveDemoBoard } from "./demo-board";
@@ -221,6 +229,57 @@ export function copyBenchmark(source: { id: string; title: string; blocks: Worko
   }));
 }
 
-export function TodaySurface({ title = "Today", sections = sampleDay, visibility }: { title?: string; sections?: BoardSection[]; visibility?: string }) {
-  return <DayCards title={title} sections={sections} visibility={visibility} />;
+export function TodaySurface({ title, sections, visibility }: { title?: string; sections?: BoardSection[]; visibility?: string }) {
+  const defaultDemo = useMemo(() => createDefaultDemoTodayData(), []);
+  const publication = useMemo(
+    () => (sections ? adaptBoardSectionsToPublication(title ?? "Monday", sections, visibility) : defaultDemo.publication),
+    [defaultDemo.publication, sections, title, visibility],
+  );
+  const [demoHistory, setDemoHistory] = useState<AthleteResult[]>(() => (sections ? [] : defaultDemo.history));
+  const [demoBests, setDemoBests] = useState<AthletePersonalBest[]>(() => (sections ? [] : defaultDemo.personalBests));
+
+  async function submitDemoResult(input: {
+    publicationId: string;
+    metricId: string;
+    prescriptionId: string;
+    score: AthleteResultScore;
+  }) {
+    const submittedAt = new Date().toISOString();
+    const newResult: AthleteResult = {
+      id: `demo-result-${Date.now()}`,
+      publicationId: input.publicationId,
+      metricId: input.metricId,
+      prescriptionId: input.prescriptionId,
+      submittedAt,
+      score: input.score,
+    };
+    setDemoHistory(prev => [newResult, ...prev]);
+    if (input.score.type === "LOAD" && typeof input.score.amount === "number") {
+      setDemoBests(prev => [
+        ...prev.filter(pb => !(pb.metricId === input.metricId && pb.prescriptionId === input.prescriptionId && pb.score.type === "LOAD")),
+        {
+          metricId: input.metricId,
+          prescriptionId: input.prescriptionId,
+          resultId: newResult.id,
+          achievedAt: submittedAt,
+          score: input.score,
+        },
+      ]);
+    }
+  }
+
+  return (
+    <AthleteToday
+      mode="demo"
+      boxName={defaultDemo.boxName}
+      publications={[publication]}
+      selectedPublicationId={publication.id}
+      exercises={defaultDemo.exercises}
+      history={demoHistory}
+      personalBests={demoBests}
+      demoRoster={defaultDemo.roster}
+      onSubmitResult={submitDemoResult}
+      contextKey={`demo:${sections ? "board" : "default"}`}
+    />
+  );
 }
